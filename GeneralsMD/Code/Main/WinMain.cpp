@@ -71,6 +71,16 @@
 #endif
 
 
+// GPU SELECTION //////////////////////////////////////////////////////////////
+// Ask NVIDIA Optimus and AMD PowerXpress/Enduro drivers to run the game on the
+// dedicated GPU on hybrid-graphics laptops instead of the integrated one.
+// The drivers look these symbols up in the executable's export table at startup.
+extern "C"
+{
+	__declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
+	__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+
 // GLOBALS ////////////////////////////////////////////////////////////////////
 HINSTANCE ApplicationHInstance = nullptr;  ///< our application instance
 HWND ApplicationHWnd = nullptr;  ///< our application window handle
