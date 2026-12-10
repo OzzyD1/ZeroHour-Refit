@@ -1,0 +1,53 @@
+# ZeroHour-Refit
+
+Zero Hour, refitted for modern PCs. Download, extract, play: no GenPatcher, no GenTool, no wrapper DLLs.
+
+> **Based on [TheSuperHackers/GeneralsGameCode](https://github.com/TheSuperHackers/GeneralsGameCode).** All engine modernisation, bug fixing and the build system come from their work. This fork adds a narrow layer on top, focused on running out of the box on a modern Windows PC. Their original README is kept at [`/README.md`](../README.md).
+
+## Status
+
+**Planning and early development. No release yet.** Until there is one, use [TheSuperHackers' releases](https://github.com/TheSuperHackers/GeneralsGameCode/releases).
+
+## How this differs from upstream
+
+| | TheSuperHackers | ZeroHour-Refit |
+| --- | --- | --- |
+| Goal | Modernise and fix the engine for everyone | Make Zero Hour run out of the box on modern PCs |
+| Multiplayer | Kept compatible with retail 1.04 | Not a goal (single player and skirmish) |
+| Install setup | Wiki steps, GenPatcher commonly used | No patching: finds your game files itself |
+| Renderer | DirectX 8 | Native DirectX 9 (planned) |
+| Laptops | Default GPU | Dedicated GPU selected automatically |
+| Widescreen UI | Stretched from 800x600 | Uniform scaling with edge anchoring (planned) |
+
+## Planned features
+
+- [ ] Dedicated GPU on hybrid laptops (NVIDIA Optimus, AMD switchable graphics)
+- [ ] Finds EA app and Steam installs without registry entries
+- [ ] Borderless fullscreen by default, working alt-tab, cursor locked for edge scrolling
+- [ ] No DirectX 8.1 warning, Large Address Aware, native resolution by default
+- [ ] Native DirectX 9 renderer with no D3DX dependency
+- [ ] UI scaling option, no stretching at 16:10 and 16:9
+- [ ] In-game key rebinding
+
+Full technical plan: [`docs/PLAN.md`](../docs/PLAN.md)
+
+## Requirements
+
+- Windows 10 or 11
+- Your own copy of *Command & Conquer Generals* and *Zero Hour*, from *The Ultimate Collection* on the EA app or [Steam](https://store.steampowered.com/bundle/39394)
+
+This project contains no game assets. Nothing from EA's game files is included or redistributed.
+
+## Building
+
+Builds use upstream's CMake presets and GitHub Actions workflows; see [Building the Game Yourself](../README.md#building-the-game-yourself) in the upstream README.
+
+## Contributing upstream
+
+Fixes that benefit everyone are offered back to TheSuperHackers by hand, following their [contributing guide](../CONTRIBUTING.md) and [AI policy](../AI_POLICY.md).
+
+## Licence
+
+GPL v3, same as upstream. See [`LICENSE.md`](../LICENSE.md). Original copyright notices are kept in every file.
+
+*Command & Conquer, Generals and Zero Hour are trademarks of Electronic Arts. This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts or TheSuperHackers.*

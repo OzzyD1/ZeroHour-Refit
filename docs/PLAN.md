@@ -1,0 +1,262 @@
+# Zero Hour modernisation: technical plan
+
+Dec 10, 2026 · @Ozzy Domarkas
+
+## Scope
+
+Goal: a Zero Hour exe that runs out of the box on a modern Windows laptop, on the dedicated GPU, rendering natively in DX9 and looking right at 2560x1600 (16:10), with no GenPatcher, GenTool or wrapper DLLs.
+
+| Item | Decision |
+| --- | --- |
+| Base code | Fork of [TheSuperHackers/GeneralsGameCode](https://github.com/TheSuperHackers/GeneralsGameCode), checked at commit `da86afa` (9 Dec 2026) |
+| Game data | Player's own EA app or Steam install, read in place, never redistributed |
+| Target | Zero Hour only (`GeneralsMD/`); Generals (`Generals/`) not in scope |
+| Architecture | 32-bit (x86); 64-bit deferred until after DX9 |
+| Out of scope | Multiplayer compatibility, multithreading, gameplay or balance changes |
+| Licence | GPL v3: fork stays public, every release ships with source |
+
+Dropping multiplayer frees us from matching the retail exe's behaviour. Replay determinism still matters as a free regression test (see Testing).
+
+## Build and branch workflow
+
+All builds run in the cloud: GitHub Actions on the fork, plus Claude's Linux workspace for quick compile checks. Nothing gets installed on the laptop.
+
+1. Fork `TheSuperHackers/GeneralsGameCode`, enable Actions on the fork.
+2. Branches: `main` mirrors upstream untouched; `modern` holds our work; one feature branch per phase (`feat/gpu-select`, `feat/no-registry`, `feat/dx9`, ...), merged into `modern`.
+3. Two builds per push:
+   - MinGW i686 cross-compile (`cmake --preset mingw-w64-i686`, target `z_generals`). Already proven in Claude's workspace: Zero Hour compiled cleanly with the GPU patch.
+   - The MSVC win32 preset upstream uses for weekly releases, on GitHub's Windows runners. This is the build we actually play.
+4. Each successful `modern` build uploads a zip artifact: `generalszh.exe` plus any DLLs it needs, which the player extracts next to the game.
+5. Weekly: merge upstream `main` into `modern`. Keep every change small, isolated and behind a `#define` or config flag where practical, so merges stay clean.
+6. Changes upstream would accept (crash fixes, display fixes) are offered back as PRs, so we stop maintaining them.
+
+Known blocker: the MinGW build imports `d3dx8d.dll` (debug D3DX8, not on stock Windows). Use MSVC builds for playtesting until Phase 3 removes D3DX entirely.
+
+## Phase 1: dedicated GPU selection
+
+Export two symbols from the exe so the NVIDIA Optimus and AMD switchable-graphics drivers launch the game on the dGPU. Done and compiled in the workspace; it still needs a playtest.
+
+Upstream status: issue #880 ("Game selects the default GPU") is open; PR #2923 added this export and was closed unmerged. Read the maintainers' reasoning before re-proposing.
+
+**Change** (`GeneralsMD/Code/Main/WinMain.cpp`, file scope):
+
+```cpp
+extern "C"
+{
+	__declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
+	__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+```
+
+**Why this works:** on hybrid laptops D3D only sees one adapter (the iGPU, which drives the panel). The Optimus driver reads the export table at process start and routes rendering through the dGPU. NVIDIA control panel profiles often fail to catch `generalszh.exe` / `game.dat`, which is why manual overrides didn't stick.
+
+**Verify:**
+
+- [x] `objdump -p generalszh.exe` lists both exports (confirmed on MinGW build)
+- [ ] In game, Task Manager > GPU engine column shows "GPU 1 - 3D" (RTX 5070)
+- [ ] Works in Legion Toolkit Hybrid mode without changing to dGPU-only
+
+**Follow-up (optional):** an `Options.ini` key `PreferredGPU = auto | high | low` that sets these from config instead of hard-coding. That needs a tiny launcher stub, since exports are read before `main`. Low priority.
+
+## Phase 2: GenPatcher and GenTool fixes inside the exe
+
+GenPatcher fixes the install from outside (registry, loose files, DX8 check) and GenTool injects a fake `d3d8.dll` for widescreen and stability. With source access, each fix moves into the engine at its root cause.
+
+### 2a. Find the game data without the registry
+
+The main registry dependency: `BIGFileSystem.cpp:94` calls `GetStringFromGeneralsRegistry("", "InstallPath", ...)` to locate the **base Generals** `.big` archives that Zero Hour loads alongside its own. Missing or wrong keys after an EA app or Steam install are the classic "won't launch" bug.
+
+All registry reads go through 5 functions in `GeneralsMD/Code/GameEngine/Source/Common/System/registry.cpp` (`GetStringFromGeneralsRegistry`, `GetStringFromRegistry`, `GetUnsignedIntFromRegistry`, `GetRegistryLanguage`, `GetRegistryGameName`). Replace their bodies with a resolver, so no call sites change:
+
+1. Command line: `-generalsPath "<dir>"`
+2. `zh.ini` next to the exe (written on first successful launch)
+3. Exe-relative probe: `..\Command and Conquer Generals\` (EA app layout), `..\..\` (the nested EA folder) and Steam's sibling layout
+4. Steam: parse `libraryfolders.vdf`, check each library's `steamapps\common\...`
+5. Original registry keys (`SOFTWARE\Electronic Arts\EA Games\Generals` and `...\Command and Conquer Generals Zero Hour`), read only
+6. Nothing found: Windows folder picker, result saved to `zh.ini`
+
+Also served from `zh.ini` with sane defaults: `Language` (default English), `UserDataLeafName` (read in `GlobalData.cpp:1383`), version and map-pack values. The exe never **writes** the registry.
+
+### 2b. Startup cruft
+
+| Fix | Where | Replaces |
+| --- | --- | --- |
+| Remove DirectX 8.1 version check and warning | device init | GenPatcher DX8.1 fix |
+| Ignore or warn about known stray loose files in the game dir instead of loading them | file system init | GenPatcher loose-file cleanup |
+| Set Large Address Aware (`/LARGEADDRESSAWARE`, MinGW `-Wl,--large-address-aware`): not found in current build files | CMake link flags | "4GB patch" |
+| Skip EA/logo intro movies by default, `-intro` to restore | `GlobalData` defaults | Manual movie deletion |
+| Default resolution = desktop native when `Options.ini` has none | options load | Hand-editing `Options.ini` |
+
+### 2c. Display modes (fixes the fullscreen issue)
+
+Current window: `WS_POPUP` created in `WinMain.cpp:721`; mode changes go through `DX8Wrapper::Set_Device_Resolution` / `Toggle_Windowed` / `Reset_Device` in `dx8wrapper.cpp`.
+
+- New `Options.ini` key `DisplayMode = Borderless | Fullscreen | Windowed`, default **Borderless** at desktop resolution. No mode switch means no device reset, no alt-tab crash and no black screen.
+- Exclusive fullscreen kept as an option; upstream issue #3049 (exclusive fullscreen broken for about 45 s after startup) gets fixed here or picked up from upstream.
+- Alt-tab: on `WM_ACTIVATEAPP` false in fullscreen, minimise and pause rendering; on return, `Reset_Device(true)`. Borderless needs none of this.
+- `ClipCursor` to the client rect while focused in Borderless/Windowed, so edge scrolling works on any monitor setup (replaces GenPatcher's separate EdgeScroller program).
+- DPI: `app.manifest` already declares PerMonitorV2, so nothing to do. Confirm the window lands at true 2560x1600 at 150% Windows scaling.
+
+### 2d. GenTool features worth absorbing
+
+Extended camera zoom-out (single player), widescreen-correct camera (Phase 5), crash dumps (`MiniDumper` already in the tree). Online, anti-cheat and observer features are out of scope.
+
+## Phase 3: native DX9 renderer
+
+Port the WW3D2 renderer from Direct3D 8 to Direct3D 9 in place, and remove D3DX at the same time. The game then depends only on `d3d9.dll`, which ships with every Windows install, so there are no wrapper or extra DLLs. That also removes the MinGW `d3dx8d.dll` blocker.
+
+### Footprint (measured at `da86afa`)
+
+| Area | Size |
+| --- | --- |
+| Files including `d3d8.h` / `d3dx8` | 29 |
+| Direct references to `IDirect3DDevice8` / `Texture8` / `Surface8` | 145 |
+| Core wrapper `WW3D2/dx8wrapper.cpp` | 4,397 lines |
+| Files calling the D3D device directly outside WW3D2 (game client) | 14: HeightMap, BaseHeightMap, W3DWater, W3DShroud, W3DScene, W3DSmudge, W3DSnow, W3DTreeBuffer, W3DMouse, W3DDisplay, W3DShaderManager, W3DVolumetricShadow, W3DProjectedShadow, W3DProfilerFrameCapture |
+| Files with hand-written vertex/pixel shaders | 3: W3DShaderManager, W3DWater, W3DProfilerFrameCapture |
+| Most-used D3DX calls | `D3DXVECTOR4` (41), `D3DXMatrixInverse` (19), `D3DXMatrixScaling` (12), `D3DXMatrixTranslation` (10), `D3DXFilterTexture` (6), `D3DXCreateTexture` (4), `D3DXLoadSurfaceFromSurface` (3) |
+
+### Step 1: type layer
+
+Add `d3dtypes_compat.h` with engine-owned aliases (for example `RTS_D3DDevice` for the device interface, `RTS_D3DTexture` for textures), switched from D3D8 to D3D9 types in one place. Replace direct `IDirect3D*8` names with these. Keep the `DX8Wrapper` class name to minimise churn and upstream merge conflicts.
+
+### Step 2: API differences to fix
+
+| D3D8 | D3D9 |
+| --- | --- |
+| `Direct3DCreate8`, `CreateDevice` | `Direct3DCreate9(D3D_SDK_VERSION)`; `D3DPRESENT_PARAMETERS.FullScreen_PresentationInterval` becomes `PresentationInterval` |
+| `SetTextureStageState(ADDRESSU/V, MIN/MAG/MIPFILTER, MAXANISOTROPY)` | Moved to `SetSamplerState` |
+| `SetVertexShader(FVF)` | `SetFVF`; programmable shaders use `IDirect3DVertexDeclaration9` + `SetVertexShader` |
+| DX8 vertex shader declaration token arrays | `D3DVERTEXELEMENT9` arrays |
+| `SetIndices(ib, BaseVertexIndex)` | `SetIndices(ib)`; base index moves to `DrawIndexedPrimitive` |
+| `SetStreamSource(n, vb, stride)` | Adds an offset argument |
+| `SetRenderTarget(rt, depth)` | `SetRenderTarget(0, rt)` + `SetDepthStencilSurface` |
+| `CopyRects`, `CreateImageSurface` | `UpdateSurface` / `StretchRect` / `GetRenderTargetData`; `CreateOffscreenPlainSurface` |
+| `GetBackBuffer(i, type, &s)` | Adds swap chain index |
+| `D3DRS_ZBIAS` (int) | `D3DRS_DEPTHBIAS` + `D3DRS_SLOPESCALEDEPTHBIAS` (float), retune decal and shadow bias |
+| `D3DRS_SOFTWAREVERTEXPROCESSING` | `SetSoftwareVertexProcessing` |
+| `D3DCAPS8` fields | `D3DCAPS9`; review `dx8caps.cpp` hardware checks, most become always-true |
+
+### Step 3: remove D3DX
+
+- Math (vectors, matrices): small header-only replacement, or reuse WWMath types already in the engine.
+- `D3DXFilterTexture`: own box-filter mip generation on lock, or `D3DUSAGE_AUTOGENMIPMAP`.
+- `D3DXCreateTexture` / `D3DXLoadSurfaceFromSurface`: plain `CreateTexture` + lock-and-copy with format conversion.
+- Shaders: assemble the existing `vs_1_1` / `ps_1_x` shaders **offline** at build time and embed the bytecode as `const DWORD[]` arrays. No `D3DXAssembleShader` and no compiler DLL at runtime.
+
+### Step 4: device lifetime
+
+Plain `IDirect3D9` first, since the engine leans on `D3DPOOL_MANAGED` (`dx8texman`, vertex buffers), which D3D9 keeps. Handle `D3DERR_DEVICELOST` / `DEVICENOTRESET` by releasing and recreating `D3DPOOL_DEFAULT` resources (render targets, dynamic buffers) around `Reset`. Later option: `IDirect3D9Ex`, which avoids device loss and allows flip-model presentation, but bans the managed pool. That's a big refactor, so it gets evaluated after the port.
+
+### Step 5: things DX9 unlocks (after parity)
+
+MSAA (`D3DMULTISAMPLE_*` in present params), 16x anisotropic filtering, higher-resolution shadow maps, `ps_2_0` post-processing (FXAA, bloom, colour grading) as optional toggles.
+
+### Exit criteria
+
+- [ ] Pixel parity with DX8 on screenshot set (menus, terrain, water, shroud, shadows, particles, smudge or heat haze, snow)
+- [ ] Exe imports `d3d9.dll` and no `d3dx*`
+- [ ] Alt-tab, Win+L and resolution change survive 20 cycles without corruption
+- [ ] Frame time equal to or better than DX8 build on a fixed replay
+
+## Phase 4: key rebinding
+
+The game has two separate hotkey systems; both need an in-game editor and a user override file.
+
+| System | Covers | Source | Code |
+| --- | --- | --- | --- |
+| Meta keys | Camera, selection, control groups, scroll, menus, chat, screenshots | `Data\INI\CommandMap.ini` | `Core/GameEngine/Source/GameClient/MessageStream/MetaEvent.cpp`, `MetaEvent.h` |
+| Command buttons | Build, unit abilities, upgrades, general powers | The `&` before a letter in each button's label in `generals.csf` (for example `&Barracks`) | Control bar label parsing (`GameClient/GUI/ControlBar`) |
+
+### Plan
+
+1. **Revive the cut keyboard menu.** `KeyboardOptionsMenu.cpp` (1,161 lines, 2002) still compiles in `GeneralsMD/Code/GameEngine`, and `OptionsMenu.cpp:1547` already looks up `OptionsMenu.wnd:ButtonKeyboardOptions`. Missing piece: its `.wnd` layout, probably cut from retail data (verify). Write `KeyboardOptionsMenu.wnd` in the text `.wnd` format (or with the GUIEdit tool in the repo) and ship it as a loose file in our zip. It's our own file, so legal to distribute.
+2. **User override for meta keys.** Load retail `CommandMap.ini` first, then `<UserData>\CommandMap.ini` with entries that replace by meta-event name. The menu writes only changed entries.
+3. **Command button overrides.** New `<UserData>\Hotkeys.ini`: `CommandButtonName = Key`. Hook where the control bar extracts the `&` hotkey from the label; check the override table first. That leaves the label text untouched, so no CSF editing (which is how GenPatcher's hotkey presets work today).
+4. **Editor features:** list by category; press-to-bind capture; conflict detection within the same context (one key on two buttons of the same unit's control bar); reset one or all; presets (Classic, Grid layout QWER/ASDF/ZXCV) shipped as small `Hotkeys.ini` files.
+5. **Modifiers:** support Ctrl, Shift and Alt combos for meta keys; command buttons stay single-key to match how the control bar dispatches.
+
+### Exit criteria
+
+- [ ] Rebinding a camera key and a build hotkey works in skirmish, survives restart and is removable by deleting the user file
+- [ ] Conflicts are flagged in the menu, never silently overwritten
+- [ ] No change to retail data files
+
+## Phase 5: UI scaling and a natural look at 2560x1600
+
+The UI was authored for 800x600 (`GameDefines.h`: `DEFAULT_DISPLAY_WIDTH 800`, `DEFAULT_DISPLAY_HEIGHT 600`). Every `.wnd` window stores `CREATIONRESOLUTION: 800 600`, and `GameWindowManagerScript.cpp` scales each window's rect by `current / creation` **separately on each axis**.
+
+At 2560x1600 that's 3.2x horizontally and 2.67x vertically, so every panel, button and minimap is stretched 20% wide. That stretch is the "unnatural" look.
+
+### Target
+
+| Element | Behaviour at 2560x1600 |
+| --- | --- |
+| HUD and menus | Uniform scale `s = min(xres/800, yres/600)` = 2.67, no stretch |
+| HUD placement | Anchored to screen edges: control bar bottom-centre, minimap bottom-left, power and money top, messages top-left |
+| Menus and dialogs | Centred 2133x1600 region; side areas filled by the 3D shell map or an extended background |
+| 3D battlefield | Hor+ : vertical FOV fixed, horizontal view widens (16:10 shows about 20% more ground than 4:3) |
+| Text | Rasterised at final pixel size, sharp, not upscaled |
+| Cursor | Scaled with UI (ANI cursors are 32 px, tiny at 1600p) |
+| Videos | Letterboxed or pillarboxed at correct aspect |
+
+### Implementation
+
+1. **Uniform scale + anchors.** In `GameWindowManagerScript.cpp` (the `CREATIONRESOLUTION` parse around line 553), compute one scale `s` instead of `sx`/`sy`. Add an anchor per top-level window (left, centre, right × top, centre, bottom) from a small table keyed by `.wnd` name (ControlBar, the minimap, in-game chat, ...), not by editing EA's files. Child windows inherit the parent's transform. Extend `ControlBarResizer.cpp` rather than duplicating it.
+2. **UI scale option.** `Options.ini`: `UIScale = Auto | 75 ... 150` (percent), applied as a multiplier on `s`. Auto = 100%, roughly the physical size the UI has at 1080p on a 16" panel. Exposed as a slider in Options.
+3. **Hor+ camera.** `W3DView.cpp:208/229` already sets aspect from width/height, and line 2111 notes upstream decoupled aspect from vertical scroll speed. Verify FOV is held vertically; clamp the widest allowed aspect (21:9) so map edges and the shroud border don't show.
+4. **Fonts.** `GlobalLanguage.cpp` already offers `ResolutionFontSizeMethod` (`CLASSIC`, `CLASSIC_NO_CEILING`, `STRICT`, `BALANCED`). Default to `BALANCED` and multiply by `UIScale` so text and panels scale together.
+5. **UI textures.** The 2003 UI art is low resolution, so 2.67x needs bilinear filtering with clamp-to-edge on UI quads (avoids seams between control bar pieces). Sharp HD UI art is an art job and out of scope; third-party HD control bars need their licence checked before bundling.
+6. **Camera zoom.** Optional `MaxCameraHeight` slider for single player, replacing GenTool's extended zoom.
+
+### Exit criteria
+
+- [ ] Screenshot at 2560x1600: circles in UI art stay circles (no stretch); control bar centred; minimap square
+- [ ] Text readable at 100% UIScale on a 16" panel, no blurry fonts
+- [ ] Same layout correct at 1920x1080, 1920x1200, 3840x2160 and 1280x800
+- [ ] Menus, score screen, load screens and briefing videos checked at 16:10
+
+## Order of work, testing and risks
+
+### Order
+
+1. **Phase 1, GPU.** Already built; one playtest away.
+2. **Phase 2, out of the box.** Gives a playable, improved exe early, and its display-mode work is a prerequisite for testing DX9 device resets.
+3. **Phase 3, DX9.** Largest piece. Done after Phase 2 so there's always a working build to fall back on.
+4. **Phase 5, UI scaling.** Independent of the renderer, mostly GUI layer code.
+5. **Phase 4, rebinding.** Independent; can slot in whenever.
+
+Each phase ends with a tagged release zip on the fork.
+
+### Testing
+
+- **Replays as regression tests.** Engine changes must not alter game logic, so recorded skirmish replays must play back identically. Upstream CI already checks replays; keep it enabled on the fork and add our own replays.
+- **Screenshot set.** Fixed camera positions on 3 maps (menus, desert, snow, water, night), captured before and after each renderer change, compared by eye and by pixel diff.
+- **Laptop test matrix:**
+
+| Variable | Values |
+| --- | --- |
+| GPU mode (Legion Toolkit) | Hybrid, dGPU-only |
+| Display mode | Borderless, Fullscreen, Windowed |
+| Resolution | 2560x1600 (native), 1920x1200, 1280x800 |
+| Windows scaling | 100%, 150% |
+| Install | EA app (current), Steam (if bought) |
+| Events | Alt-tab, Win+L, sleep and resume, display unplug |
+
+### Risks
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Upstream refactors the same files (renderer, GUI) | Painful merges | Merge weekly; small commits; offer generic fixes upstream; watch their PRs touching WW3D2 |
+| Shader 1.x differences or bias changes in DX9 | Visual glitches in water, shadows, decals | Screenshot set; retune `DEPTHBIAS`; port shaders one by one |
+| Managed-pool and device-loss bugs | Crashes on alt-tab or sleep | Borderless default; 20-cycle reset test in exit criteria |
+| Cut keyboard menu code has rotted | More work in Phase 4 | Treat it as reference; rewrite the callback if needed |
+| UI anchor table misses a window | Odd-looking screen | Default unknown windows to centred uniform scale |
+| Upstream rejects GPU export again | Fork carries a permanent patch | Harmless: two lines, no conflicts expected |
+| GPL obligations | Legal | Public fork, source link in every release, no EA assets in zips |
+
+### Open questions
+
+- Why was PR #2923 closed? Read the thread before Phase 1 is proposed upstream.
+- Is `KeyboardOptionsMenu.wnd` present anywhere in retail `.big` data?
+- Does the upstream MSVC release workflow run unmodified on a fork?
