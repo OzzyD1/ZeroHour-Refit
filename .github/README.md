@@ -42,9 +42,15 @@ This project contains no game assets. Nothing from EA's game files is included o
 
 Builds use upstream's CMake presets and GitHub Actions workflows; see [Building the Game Yourself](../README.md#building-the-game-yourself) in the upstream README.
 
-## Contributing upstream
+## AI disclosure
 
-Fixes that benefit everyone are offered back to TheSuperHackers by hand, following their [contributing guide](../CONTRIBUTING.md) and [AI policy](../AI_POLICY.md).
+This fork is developed primarily with AI assistance (Anthropic's Claude): most code, documentation and commit messages are AI-generated, then reviewed, built and playtested by the maintainer. Commits made with Claude carry a `Co-Authored-By: Claude` line.
+
+It's a personal project, built to make Zero Hour play the way I want on modern hardware. Use it at your own risk.
+
+## Relationship to upstream
+
+This fork tracks upstream and pulls in their updates regularly. Because of the AI use above, changes here are not submitted to TheSuperHackers by default; see their [AI policy](../AI_POLICY.md). If they ever want a change from this fork, it's GPL and theirs to take.
 
 ## Licence
 
