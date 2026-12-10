@@ -38,6 +38,29 @@ Full technical plan: [`docs/PLAN.md`](../docs/PLAN.md)
 
 This project contains no game assets. Nothing from EA's game files is included or redistributed.
 
+## Finding your game files
+
+Put the exe in your Zero Hour folder. Zero Hour also needs the base *Generals* data, and the game finds it without registry entries. It looks in this order and uses the first folder that contains `INI.big`:
+
+1. `-generalsPath "<folder>"` on the command line
+2. `GeneralsPath` in `zh.ini`
+3. Folders next to or around the Zero Hour folder (EA app, Steam and Origin layouts)
+4. Your Steam libraries
+5. `EA Games` and `Origin Games` under Program Files
+6. The original registry key, if it exists (read only)
+7. A folder picker; your choice is saved to `zh.ini`
+
+`zh.ini` is read from next to the exe first, then from `%LOCALAPPDATA%\ZeroHour-Refit\zh.ini`. Any value set there replaces the registry value of the same name:
+
+```ini
+[ZeroHour]
+GeneralsPath = D:\Games\Command and Conquer Generals
+Language = english
+UserDataLeafName = Command and Conquer Generals Zero Hour Data
+```
+
+Without a `Language` entry or registry value, the language is taken from the `<Language>ZH.big` file in the game folder. None of this writes to the registry.
+
 ## Building
 
 Builds use upstream's CMake presets and GitHub Actions workflows; see [Building the Game Yourself](../README.md#building-the-game-yourself) in the upstream README.

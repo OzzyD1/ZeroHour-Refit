@@ -29,6 +29,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/Registry.h"
+#include "Common/InstallLocator.h"
 
 
 Bool  getStringFromRegistry(HKEY root, AsciiString path, AsciiString key, AsciiString& val)
@@ -117,6 +118,15 @@ Bool setUnsignedIntInRegistry( HKEY root, AsciiString path, AsciiString key, Uns
 
 Bool GetStringFromGeneralsRegistry(AsciiString path, AsciiString key, AsciiString& val)
 {
+#if RTS_INSTALL_LOCATOR
+	// ZeroHour-Refit @feature Find the base Generals folder without depending on the registry.
+	if (path.isEmpty() && key.compareNoCase("InstallPath") == 0)
+	{
+		val = InstallLocator::getGeneralsPath();
+		return val.isNotEmpty();
+	}
+#endif
+
 	AsciiString fullPath = "SOFTWARE\\Electronic Arts\\EA Games\\Generals";
 
 	fullPath.concat(path);
@@ -137,6 +147,14 @@ Bool GetStringFromRegistry(AsciiString path, AsciiString key, AsciiString& val)
 	AsciiString fullPath = "SOFTWARE\\Electronic Arts\\EA Games\\Command and Conquer Generals Zero Hour";
 #endif
 
+#if RTS_INSTALL_LOCATOR
+	// ZeroHour-Refit @feature A value in zh.ini takes priority over the registry.
+	if (path.isEmpty() && InstallLocator::getIniString(key.str(), val))
+	{
+		return TRUE;
+	}
+#endif
+
 	fullPath.concat(path);
 	DEBUG_LOG(("GetStringFromRegistry - looking in %s for key %s", fullPath.str(), key.str()));
 	if (getStringFromRegistry(HKEY_CURRENT_USER, fullPath.str(), key.str(), val))
@@ -153,6 +171,14 @@ Bool GetUnsignedIntFromRegistry(AsciiString path, AsciiString key, UnsignedInt& 
 	AsciiString fullPath = "SOFTWARE\\Electronic Arts\\EA Games\\Generals";
 #elif RTS_ZEROHOUR
 	AsciiString fullPath = "SOFTWARE\\Electronic Arts\\EA Games\\Command and Conquer Generals Zero Hour";
+#endif
+
+#if RTS_INSTALL_LOCATOR
+	// ZeroHour-Refit @feature A value in zh.ini takes priority over the registry.
+	if (path.isEmpty() && InstallLocator::getIniUnsignedInt(key.str(), val))
+	{
+		return TRUE;
+	}
 #endif
 
 	fullPath.concat(path);
@@ -176,7 +202,15 @@ AsciiString GetRegistryLanguage()
 		cached = TRUE;
 	}
 
+#if RTS_INSTALL_LOCATOR
+	// ZeroHour-Refit @feature Without a Language value, guess it from the installed archives.
+	if (!GetStringFromRegistry("", "Language", val))
+	{
+		InstallLocator::detectLanguage(val);
+	}
+#else
 	GetStringFromRegistry("", "Language", val);
+#endif
 	return val;
 }
 
