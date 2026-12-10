@@ -24,6 +24,13 @@
 #include <string>
 #include "WWLib/win.h"
 
+// ZeroHour-Refit @tweak The game never writes to the registry. Only the old GameSpy online
+// code called the two Set...InRegistry functions below. With this on they do nothing and
+// report success, so that code carries on as before. Set to 0 for the original behaviour.
+#ifndef RTS_NO_REGISTRY_WRITES
+#define RTS_NO_REGISTRY_WRITES 1
+#endif
+
 bool  getStringFromRegistry(HKEY root, std::string path, std::string key, std::string& val)
 {
 	HKEY handle;
@@ -144,6 +151,10 @@ bool GetUnsignedIntFromRegistry(std::string path, std::string key, unsigned int&
 
 bool SetStringInRegistry( std::string path, std::string key, std::string val)
 {
+#if RTS_NO_REGISTRY_WRITES
+	return true;
+#endif
+
 #if RTS_GENERALS
 	std::string fullPath = "SOFTWARE\\Electronic Arts\\EA Games\\Generals";
 #elif RTS_ZEROHOUR
@@ -158,6 +169,10 @@ bool SetStringInRegistry( std::string path, std::string key, std::string val)
 
 bool SetUnsignedIntInRegistry( std::string path, std::string key, unsigned int val)
 {
+#if RTS_NO_REGISTRY_WRITES
+	return true;
+#endif
+
 #if RTS_GENERALS
 	std::string fullPath = "SOFTWARE\\Electronic Arts\\EA Games\\Generals";
 #elif RTS_ZEROHOUR
