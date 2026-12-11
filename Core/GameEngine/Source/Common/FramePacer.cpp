@@ -169,6 +169,19 @@ Bool FramePacer::isGameHalted() const
 	return m_isGameHalted;
 }
 
+void FramePacer::setGameSpeedFps( Int fps )
+{
+#if RTS_RENDER_RATE_DECOUPLED
+	// ZeroHour-Refit @feature Game speed drives the logic time scale and the render limit stays
+	// as set (MaxRenderFPS). If the render limit is at or below the game speed, the engine
+	// steps the logic once per render update, exactly as retail did.
+	setLogicTimeScaleFps(fps);
+	enableLogicTimeScale(TRUE);
+#else
+	setFramesPerSecondLimit(fps);
+#endif
+}
+
 void FramePacer::setLogicTimeScaleFps( Int fps )
 {
 	m_logicTimeScaleFPS = fps;
@@ -208,6 +221,15 @@ Int FramePacer::getActualLogicTimeScaleFps(LogicTimeQueryFlags flags) const
 
 	if (isLogicTimeScaleEnabled())
 	{
+#if RTS_RENDER_RATE_DECOUPLED
+		// ZeroHour-Refit @bugfix Script fast-forward and the view time multiplier work by lifting
+		// the fps limit so the logic runs as fast as it can. Keep that working while the logic
+		// time scale is on.
+		if (TheScriptEngine != nullptr && TheScriptEngine->isTimeFast())
+			return RenderFpsPreset::UncappedFpsValue;
+		if (TheTacticalView != nullptr && TheTacticalView->getTimeMultiplier() > 1)
+			return RenderFpsPreset::UncappedFpsValue;
+#endif
 		return getLogicTimeScaleFps();
 	}
 

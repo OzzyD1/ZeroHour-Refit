@@ -169,6 +169,51 @@ void initSubsystem(
 //-------------------------------------------------------------------------------------------------
 static void updateTGAtoDDS();
 
+#if RTS_RENDER_RATE_DECOUPLED
+//-------------------------------------------------------------------------------------------------
+/** ZeroHour-Refit @feature Render fps limit from Options.ini:
+	MaxRenderFPS = auto | <number> | uncapped. Default auto = the refresh rate of the monitor the
+	game window is on, or 60 if Windows can't report it. Returns 0 for uncapped. */
+//-------------------------------------------------------------------------------------------------
+static Int getMaxRenderFpsOption()
+{
+	enum { FallbackFps = 60, MinFps = LOGICFRAMES_PER_SECOND, MaxFps = 1000 };
+
+	OptionPreferences pref;
+	AsciiString value;
+	OptionPreferences::const_iterator it = pref.find("MaxRenderFPS");
+	if (it != pref.end())
+		value = it->second;
+
+	if (value.compareNoCase("uncapped") == 0)
+		return 0;
+
+	if (!value.isEmpty() && value.compareNoCase("auto") != 0)
+	{
+		Int fps = atoi(value.str());
+		if (fps > 0)
+			return clamp<Int>(MinFps, fps, MaxFps);
+	}
+
+	// auto: refresh rate of the monitor the game window is on
+	extern HWND ApplicationHWnd;
+	MONITORINFOEXA monitorInfo;
+	memset(&monitorInfo, 0, sizeof(monitorInfo));
+	monitorInfo.cbSize = sizeof(monitorInfo);
+	HMONITOR monitor = ::MonitorFromWindow(ApplicationHWnd, MONITOR_DEFAULTTOPRIMARY);
+	DEVMODEA mode;
+	memset(&mode, 0, sizeof(mode));
+	mode.dmSize = sizeof(mode);
+	if (::GetMonitorInfoA(monitor, &monitorInfo)
+		&& ::EnumDisplaySettingsA(monitorInfo.szDevice, ENUM_CURRENT_SETTINGS, &mode)
+		&& mode.dmDisplayFrequency > 1) // 0 and 1 mean "hardware default"
+	{
+		return clamp<Int>(MinFps, (Int)mode.dmDisplayFrequency, MaxFps);
+	}
+	return FallbackFps;
+}
+#endif
+
 //-------------------------------------------------------------------------------------------------
 static void updateWindowTitle()
 {
@@ -639,7 +684,26 @@ void GameEngine::init()
 
 		TheSubsystemList->postProcessLoadAll();
 
+#if RTS_RENDER_RATE_DECOUPLED
+		// ZeroHour-Refit @feature Game speed (FramesPerSecondLimit in GameData.ini, normally 30)
+		// sets the logic rate; the render limit comes from MaxRenderFPS.
+		TheFramePacer->setGameSpeedFps(TheGlobalData->m_framesPerSecondLimit);
+		{
+			const Int maxRenderFps = getMaxRenderFpsOption();
+			if (maxRenderFps > 0)
+			{
+				TheFramePacer->setFramesPerSecondLimit(maxRenderFps);
+			}
+			else
+			{
+				TheFramePacer->setFramesPerSecondLimit(RenderFpsPreset::UncappedFpsValue);
+				TheWritableGlobalData->m_useFpsLimit = FALSE;
+			}
+			DEBUG_LOG(("Game speed %d logic fps, max render fps %d (0 = uncapped)", TheGlobalData->m_framesPerSecondLimit, maxRenderFps));
+		}
+#else
 		TheFramePacer->setFramesPerSecondLimit(TheGlobalData->m_framesPerSecondLimit);
+#endif
 
 		TheAudio->setOn(TheGlobalData->m_audioOn && TheGlobalData->m_musicOn, AudioAffect_Music);
 		TheAudio->setOn(TheGlobalData->m_audioOn && TheGlobalData->m_soundsOn, AudioAffect_Sound);

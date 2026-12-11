@@ -20,6 +20,19 @@
 
 #include "Common/FrameRateLimit.h"
 
+// ZeroHour-Refit: render rate separate from game speed by default. "Game speed" (the 30 from
+// GameData.ini, the skirmish speed slider, replays and map scripts) sets the logic time scale
+// instead of the render fps limit, so the render limit can follow the monitor without speeding
+// up the game. Timing only: the logic steps themselves are unchanged. Zero Hour only; set to 0
+// for the retail behaviour.
+#ifndef RTS_RENDER_RATE_DECOUPLED
+#if RTS_ZEROHOUR
+#define RTS_RENDER_RATE_DECOUPLED 1
+#else
+#define RTS_RENDER_RATE_DECOUPLED 0
+#endif
+#endif
+
 
 // TheSuperHackers @todo Use unsigned integers for fps values
 // TheSuperHackers @todo Consolidate the GlobalData::m_useFpsLimit and FramePacer::m_enableFpsLimit
@@ -56,6 +69,8 @@ public:
 	void setGameHalted(Bool halted); ///< Set game halted. Does not allow scripted camera movement.
 	Bool isTimeFrozen() const;
 	Bool isGameHalted() const;
+
+	void setGameSpeedFps( Int fps ); ///< ZeroHour-Refit: set the game speed in logic steps per second (single player). See RTS_RENDER_RATE_DECOUPLED.
 
 	void setLogicTimeScaleFps( Int fps ); ///< Set the logic time scale fps and therefore scale the simulation time. Is capped by the max render fps and does not apply to network matches.
 	Int  getLogicTimeScaleFps() const; ///< Get the raw logic time scale fps value.

@@ -5265,7 +5265,7 @@ void ScriptEngine::reset()
 {
 	// setting FPS limit in case a script had changed it
 	if (TheFramePacer && TheGlobalData)
-		TheFramePacer->setFramesPerSecondLimit(TheGlobalData->m_framesPerSecondLimit);
+		TheFramePacer->setGameSpeedFps(TheGlobalData->m_framesPerSecondLimit); // ZeroHour-Refit: game speed, not render limit
 
 	if (TheScriptActions) {
 		TheScriptActions->reset();
