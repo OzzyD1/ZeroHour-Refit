@@ -126,18 +126,21 @@ Branch `feat/out-of-box`. Everything else a fresh EA app or Steam install needs 
 | Only 4:3 resolutions listed in Options | Filter removed (`W3DDisplay.cpp`); any mode at least 800 wide with 24-bit colour is listed. Check once that 2560x1600 shows up |
 | Alt-tab crash at non-standard resolutions | Device reset moved to `WM_ACTIVATEAPP` (`WinMain.cpp`) |
 | Old EA `dbghelp.dll` in the game folder crashes D3D init ("DirectX 8.1" error) | `DbgHelpGuard` loads the system copy before D3D starts (`dx8wrapper.cpp`, June 2025) |
+| A saved resolution the display can't do fails device creation | Falls back to a supported mode (`W3DDisplay.cpp`, June 2025) |
+| Frame limiter accuracy | High-resolution timer and `timeBeginPeriod(1)` (`FramePacer`, `FrameRateLimit`) |
 | Frame rate tied to game speed | Logic time scale in `FramePacer` (Aug 2025), but **off by default**: see step 6 |
 | MSAA, anisotropic filtering | In the options |
 
 ### Steps, in order
 
 1. **Large Address Aware.** Link flag for MSVC (`/LARGEADDRESSAWARE`) and MinGW (`-Wl,--large-address-aware`): the 32-bit exe may use 4 GB instead of 2 GB. Replaces the "4GB patch". Check: `objdump -p` shows the flag.
-2. **Native resolution on first launch.** With no `Resolution` in `Options.ini`, use the desktop resolution instead of 800x600 (fallback in `OptionPreferences::getResolution`). `DEFAULT_DISPLAY_WIDTH` stays 800 because UI scaling uses it as the base. Also look at falling back to desktop resolution when device creation fails with a saved, unsupported resolution, which today shows the misleading "DirectX 8.1" error (`W3DDisplay.cpp`).
+2. **Native resolution on first launch.** With no `Resolution` in `Options.ini`, use the desktop resolution instead of 800x600 (fallback in `OptionPreferences::getResolution`). `DEFAULT_DISPLAY_WIDTH` stays 800 because UI scaling uses it as the base. Done in `GlobalData::parseGameDataDefinition`, behind `RTS_NATIVE_RESOLUTION_DEFAULT`; `-xres`/`-yres` still win.
 3. **Missing or broken `Options.ini`.** The wiki reports "Technical Difficulties"; the code appears to fall back to defaults already. Playtest by renaming `Options.ini`; change code only if it fails.
 4. **Exclusive fullscreen refresh rate.** Today it asks for `D3DPRESENT_RATE_DEFAULT` (`dx8wrapper.cpp`), often 60 Hz. Use the desktop rate when the resolution matches, otherwise the highest rate the mode supports.
-5. **Display modes.** `Options.ini` key `DisplayMode = Borderless | Fullscreen | Windowed`, default **Borderless** at desktop resolution: no mode switch, so no device reset, no alt-tab crash, no black screen. `-win` and `-fullscreen` keep working.
+5. **Display modes.** `Options.ini` key `DisplayMode = Borderless | Fullscreen | Windowed`, default **Borderless** at desktop resolution: no mode switch, so no device reset, no alt-tab crash, no black screen. `-win`, `-fullscreen` and the new `-borderless` override it.
+   - How: Borderless is a windowed D3D device (`m_windowed`) plus `m_borderless`. The app window is created before `Options.ini` is read, so `W3DDisplay::init` restyles it (no frame, not topmost) before the device sizes it; `DX8Wrapper::Resize_And_Position_Window` then places a monitor-sized window at the monitor's corner. A smaller resolution gives a smaller frameless window, centred.
    - Exclusive fullscreen stays an option; upstream issue #3049 (broken for about 45 s after startup) is fixed here or picked up from upstream.
-   - Edge scrolling: check upstream's cursor capture (`Win32Mouse.cpp`) in Borderless; add `ClipCursor` to the client rect only if needed.
+   - Edge scrolling: upstream's cursor capture (`Mouse::CursorCaptureMode`) treats Borderless as windowed, so by default the cursor is held in the window during a match and free in menus. Playtest; no code added.
    - DPI: `app.manifest` declares PerMonitorV2. Confirm the window is a true 2560x1600 at 150% Windows scaling.
 6. **Render rate separate from game speed, by default.** See below.
 
@@ -152,9 +155,11 @@ Parked: stray loose files in the game folder (the wiki names no specific files; 
 **The change.**
 
 - New `Options.ini` key `MaxRenderFPS = auto | <number> | uncapped`, default `auto` = refresh rate of the monitor the game is on (`EnumDisplaySettings`), falling back to 60 if Windows can't report it. `30` gives today's behaviour.
-- At the start of each single-player, skirmish and campaign game (`MSG_NEW_GAME` handler, `GameLogicDispatch.cpp`), turn on the logic time scale at the game-speed value (30 by default) and use `MaxRenderFPS` as the render cap. The skirmish slider sets the logic rate, not the render cap.
+- "Game speed" is set in four places, all of which used the render cap: engine start (`GameEngine.cpp`, the 30 from `GameData.ini`), a new game or replay (`MSG_NEW_GAME`, `GameLogicDispatch.cpp`, carrying the skirmish slider value), `ScriptEngine::reset` and the map script action `SET_FPS_LIMIT`. They now call `FramePacer::setGameSpeedFps`, which sets the logic time scale and turns it on. The render cap is set once at engine start from `MaxRenderFPS`, and the Ctrl +/- hotkeys still change it.
+- Script fast-forward and the view time multiplier work by lifting the fps limit so logic runs flat out. With the logic time scale on, `FramePacer::getActualLogicTimeScaleFps` returns uncapped in those cases, so they keep working.
+- The headless replay check is unaffected: `ReplaySimulation` calls the logic update directly.
 - Untouched: `GlobalData::m_framesPerSecondLimit` and `GameData.ini`. That value also limits logic speed in network games (`ConnectionManager.cpp`), and `GameData.ini` is in the INI CRC.
-- Behind a `#define`.
+- Behind `RTS_RENDER_RATE_DECOUPLED` (`FramePacer.h`, on for Zero Hour only, so the Generals build keeps today's behaviour).
 
 **Why it is safe for determinism.** The simulation counts logic steps, not seconds. This changes when a step runs, never what it calculates. Replays record the same game-speed value, and the headless replay check runs at full speed anyway.
 
@@ -312,6 +317,8 @@ Instead the client draws each object between its last two logic states:
 4. Also covered: projectiles, particles that follow objects, W3D animation frames, the camera follow target.
 
 Game logic is never touched, so replays still pass. Cost: up to one logic step (33 ms) of extra visual delay. Gated behind an `Options.ini` key, `SmoothMovement = yes | no`.
+
+Upstream has started (found 11 Dec 2026): `FramePacer::getLogicFramePhase()` gives the `alpha` above, and since Sep 2026 it is used for vehicle tilt and bounce (`Drawable::applyPhysicsXform`) and particles. Positions and rotations of units are not interpolated yet. Build on their phase value and follow their PRs before writing our own.
 
 Prerequisite: Phase 2.5 step 6 (render rate separate from game speed by default); without it there is only one picture per logic step and nothing to blend.
 

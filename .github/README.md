@@ -64,6 +64,20 @@ UserDataLeafName = Command and Conquer Generals Zero Hour Data
 
 Without a `Language` entry or registry value, the language is taken from the `<Language>ZH.big` file in the game folder. None of this writes to the registry.
 
+## Display and frame rate
+
+These go in `Options.ini` in your Zero Hour user data folder (`Documents\Command and Conquer Generals Zero Hour Data`). They aren't in the in-game Options menu yet.
+
+```ini
+DisplayMode = Borderless     ; Borderless (default), Fullscreen or Windowed
+MaxRenderFPS = auto          ; auto (default, your monitor's refresh rate), a number, or uncapped
+```
+
+- With no `Resolution` saved yet, the game starts at your desktop resolution.
+- `-borderless`, `-fullscreen` and `-win` on the command line override `DisplayMode`.
+- Game speed stays at 30 logic steps per second whatever `MaxRenderFPS` is. The camera, cursor, menus and effects get smoother; units still move in 30 steps per second until smooth movement (render interpolation) is added. `MaxRenderFPS = 30` gives the original behaviour.
+- Exclusive fullscreen runs at your monitor's refresh rate instead of the driver default.
+
 ## Building
 
 Builds use upstream's CMake presets and GitHub Actions workflows; see [Building the Game Yourself](../README.md#building-the-game-yourself) in the upstream README.
