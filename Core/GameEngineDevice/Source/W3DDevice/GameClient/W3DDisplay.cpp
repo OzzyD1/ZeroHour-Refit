@@ -131,6 +131,27 @@ static Int theFlashCount = 0;
 //**** Start Statistical Dump *************************************************************
 //*****************************************************************************************
 
+#if RTS_ZEROHOUR
+// ZeroHour-Refit @feature The app window is created before Options.ini is read, so it starts
+// with the fullscreen style. Once the display mode is known, give the window the matching
+// style before the render device sizes and positions it (DX8Wrapper::Resize_And_Position_Window).
+// Borderless: no frame and not topmost, so alt-tab and other windows behave normally.
+static void applyWindowStyleForDisplayMode()
+{
+	extern HWND ApplicationHWnd;
+	if (ApplicationHWnd == nullptr || !TheGlobalData->m_windowed)
+		return; // exclusive fullscreen keeps the window WinMain created
+
+	LONG style = WS_POPUP | WS_VISIBLE | WS_SYSMENU | WS_MINIMIZEBOX;
+	if (!TheGlobalData->m_borderless)
+		style |= WS_DLGFRAME | WS_CAPTION;
+
+	::SetWindowLong(ApplicationHWnd, GWL_STYLE, style);
+	::SetWindowPos(ApplicationHWnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+		SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
+}
+#endif
+
 #ifdef DUMP_PERF_STATS
 
 #include <cstdarg>
@@ -172,27 +193,6 @@ StatDumpClass::~StatDumpClass()
 		fclose( m_fp );
 	}
 }
-
-#if RTS_ZEROHOUR
-// ZeroHour-Refit @feature The app window is created before Options.ini is read, so it starts
-// with the fullscreen style. Once the display mode is known, give the window the matching
-// style before the render device sizes and positions it (DX8Wrapper::Resize_And_Position_Window).
-// Borderless: no frame and not topmost, so alt-tab and other windows behave normally.
-static void applyWindowStyleForDisplayMode()
-{
-	extern HWND ApplicationHWnd;
-	if (ApplicationHWnd == nullptr || !TheGlobalData->m_windowed)
-		return; // exclusive fullscreen keeps the window WinMain created
-
-	LONG style = WS_POPUP | WS_VISIBLE | WS_SYSMENU | WS_MINIMIZEBOX;
-	if (!TheGlobalData->m_borderless)
-		style |= WS_DLGFRAME | WS_CAPTION;
-
-	::SetWindowLong(ApplicationHWnd, GWL_STYLE, style);
-	::SetWindowPos(ApplicationHWnd, HWND_NOTOPMOST, 0, 0, 0, 0,
-		SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
-}
-#endif
 
 static const char *getCurrentTimeString()
 {
