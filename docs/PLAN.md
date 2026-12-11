@@ -168,6 +168,7 @@ MSAA (`D3DMULTISAMPLE_*` in present params), 16x anisotropic filtering, higher-r
 
 ### Exit criteria
 
+- [ ] Local replay check passes (see Testing), run before the first DX9 change and after each step
 - [ ] Pixel parity with DX8 on screenshot set (menus, terrain, water, shroud, shadows, particles, smudge or heat haze, snow)
 - [ ] Exe imports `d3d9.dll` and no `d3dx*`
 - [ ] Alt-tab, Win+L and resolution change survive 20 cycles without corruption
@@ -266,7 +267,11 @@ Each phase ends with a tagged release zip on the fork.
 
 ### Testing
 
-- **Replays as regression tests.** Engine changes must not alter game logic, so recorded skirmish replays must play back identically. Upstream CI already checks replays; keep it enabled on the fork and add our own replays.
+- **Replays as regression tests.** Engine changes must not alter game logic, so recorded skirmish replays must play back identically. **The fork's CI cannot run upstream's replay check:** it downloads an encrypted copy of the game data using upstream's R2 secrets, which the fork doesn't have, so `Replay Check` jobs always fail here (seen on `feat/gpu-select` and `feat/no-registry`). Instead, set up a local replay check on the laptop **before Phase 3 starts** (it's the main safety net for the DX9 port):
+  - Copy the replays from upstream's `GeneralsReplays` submodule into `Documents\Command and Conquer Generals Zero Hour Data\Replays\<subfolder>` and its maps into `...\Maps`.
+  - Run from a `.bat` next to the exe: `START /B /W generalszh.exe -jobs 4 -headless -replay <subfolder>/*.rep > replay_check.log`, then `echo %errorlevel%` (0 = all replays match). See `TESTING.md`.
+  - Use the VC6 optimised build (`GeneralsMD-vc6+t+e`, `RTS_BUILD_OPTION_DEBUG` off); other builds are not retail-compatible.
+  - Run it on `modern` once to get a baseline, then after each Phase 3 step. Add our own recorded skirmish replays to the set.
 - **Screenshot set.** Fixed camera positions on 3 maps (menus, desert, snow, water, night), captured before and after each renderer change, compared by eye and by pixel diff.
 - **Laptop test matrix:**
 
