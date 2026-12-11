@@ -30,6 +30,7 @@ Built especially for modern laptops with hybrid graphics (an integrated GPU plus
 - [ ] Native DirectX 9 renderer with no D3DX dependency
 - [ ] UI scaling option, no stretching at 16:10 and 16:9
 - [ ] In-game key rebinding
+- [ ] Smooth unit movement above 30 FPS (render interpolation, game logic unchanged)
 
 Full technical plan: [`docs/PLAN.md`](../docs/PLAN.md)
 
