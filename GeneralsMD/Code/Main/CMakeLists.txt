@@ -40,6 +40,17 @@ if(MSVC)
     target_link_options(z_generals PRIVATE "/NODEFAULTLIB:libci.lib")
 endif()
 
+# ZeroHour-Refit: mark the 32-bit exe as Large Address Aware, so Windows gives it
+# 4 GB of address space instead of 2 GB (what the community "4GB patch" does).
+option(RTS_LARGE_ADDRESS_AWARE "Link generalszh.exe as Large Address Aware" ON)
+if(RTS_LARGE_ADDRESS_AWARE AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    if(MSVC)
+        target_link_options(z_generals PRIVATE "/LARGEADDRESSAWARE")
+    elseif(MINGW)
+        target_link_options(z_generals PRIVATE "-Wl,--large-address-aware")
+    endif()
+endif()
+
 target_include_directories(z_generals PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_BINARY_DIR}
