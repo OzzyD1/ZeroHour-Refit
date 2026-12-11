@@ -189,6 +189,42 @@ DX8_Stats	 DX8Wrapper::stats;
 **
 ***********************************************************************************/
 
+// ZeroHour-Refit: in exclusive fullscreen, ask for a real refresh rate instead of
+// D3DPRESENT_RATE_DEFAULT, which often gives 60 Hz. Set to 0 for the retail behaviour.
+#ifndef RTS_FULLSCREEN_REFRESH_RATE
+#define RTS_FULLSCREEN_REFRESH_RATE 1
+#endif
+
+#if RTS_FULLSCREEN_REFRESH_RATE
+// Returns the refresh rate to use for a fullscreen mode, or D3DPRESENT_RATE_DEFAULT if unsure.
+// Only rates the adapter lists for exactly this mode are returned, so CreateDevice accepts them.
+// If the mode equals the desktop's, the desktop rate is kept (what Windows already runs);
+// otherwise the highest listed rate for the mode is used.
+static UINT Pick_Fullscreen_Refresh_Rate(IDirect3D8 *d3d, UINT adapter, UINT width, UINT height, D3DFORMAT format)
+{
+	D3DDISPLAYMODE desktop;
+	::ZeroMemory(&desktop, sizeof(desktop));
+	const bool haveDesktop = SUCCEEDED(d3d->GetAdapterDisplayMode(adapter, &desktop));
+	const bool desktopSize = haveDesktop && desktop.Width == width && desktop.Height == height;
+
+	UINT highest = D3DPRESENT_RATE_DEFAULT;
+	const UINT modeCount = d3d->GetAdapterModeCount(adapter);
+	for (UINT i = 0; i < modeCount; ++i)
+	{
+		D3DDISPLAYMODE mode;
+		if (FAILED(d3d->EnumAdapterModes(adapter, i, &mode)))
+			continue;
+		if (mode.Width != width || mode.Height != height || mode.Format != format)
+			continue;
+		if (desktopSize && mode.RefreshRate == desktop.RefreshRate)
+			return desktop.RefreshRate;
+		if (mode.RefreshRate > highest)
+			highest = mode.RefreshRate;
+	}
+	return highest;
+}
+#endif
+
 static const char* Get_DX8_Error_Code_Name(HRESULT res)
 {
 #define CASE_LABEL(x) case x: return #x;
@@ -1066,6 +1102,13 @@ bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int
 		*/
 		Find_Color_And_Z_Mode(ResolutionWidth,ResolutionHeight,BitDepth,&DisplayFormat,
 			&_PresentParameters.BackBufferFormat,&_PresentParameters.AutoDepthStencilFormat);
+
+#if RTS_FULLSCREEN_REFRESH_RATE
+		// ZeroHour-Refit @tweak Run exclusive fullscreen at the monitor's refresh rate, not the driver default.
+		_PresentParameters.FullScreen_RefreshRateInHz = Pick_Fullscreen_Refresh_Rate(
+			D3DInterface, CurRenderDevice, ResolutionWidth, ResolutionHeight, DisplayFormat);
+		WWDEBUG_SAY(("Fullscreen refresh rate: %u Hz (0 = driver default)", _PresentParameters.FullScreen_RefreshRateInHz));
+#endif
 	}
 
 	/*
