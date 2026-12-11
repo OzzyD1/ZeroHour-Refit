@@ -63,6 +63,12 @@
 
 #include "GameNetwork/FirewallHelper.h"
 
+// ZeroHour-Refit: when Options.ini has no Resolution (first launch), start at the
+// desktop resolution instead of 800x600. Set to 0 for the retail behaviour.
+#ifndef RTS_NATIVE_RESOLUTION_DEFAULT
+#define RTS_NATIVE_RESOLUTION_DEFAULT 1
+#endif
+
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
 GlobalData* TheWritableGlobalData = nullptr;				///< The global data singleton
 
@@ -1247,6 +1253,24 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 
 	Int xres,yres;
 	optionPref.getResolution(&xres, &yres);
+
+#if RTS_NATIVE_RESOLUTION_DEFAULT
+	// ZeroHour-Refit @tweak No resolution saved yet: use the desktop's current mode, which the
+	// display always supports. A command line -xres / -yres is applied later and still wins.
+	if (optionPref.find("Resolution") == optionPref.end())
+	{
+		DEVMODEA desktopMode;
+		memset(&desktopMode, 0, sizeof(desktopMode));
+		desktopMode.dmSize = sizeof(desktopMode);
+		if (EnumDisplaySettingsA(nullptr, ENUM_CURRENT_SETTINGS, &desktopMode)
+			&& (Int)desktopMode.dmPelsWidth >= DEFAULT_DISPLAY_WIDTH
+			&& (Int)desktopMode.dmPelsHeight >= DEFAULT_DISPLAY_HEIGHT)
+		{
+			xres = (Int)desktopMode.dmPelsWidth;
+			yres = (Int)desktopMode.dmPelsHeight;
+		}
+	}
+#endif
 
 	TheWritableGlobalData->m_xResolution = xres;
 	TheWritableGlobalData->m_yResolution = yres;
