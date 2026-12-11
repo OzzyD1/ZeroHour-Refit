@@ -144,7 +144,7 @@ Branch `feat/out-of-box`. Everything else a fresh EA app or Steam install needs 
    - DPI: `app.manifest` declares PerMonitorV2. Confirm the window is a true 2560x1600 at 150% Windows scaling.
 6. **Render rate separate from game speed, by default.** See below.
 
-Idea for after the foundation (not decided): a key to skip in-mission cinematics by running the logic flat out without drawing until the cinematic ends, the same mechanism as the time multiplier, so the result stays identical.
+Out of scope (decided 11 Dec 2026): skipping in-mission cinematics.
 
 Parked: stray loose files in the game folder (the wiki names no specific files; not guessing). Out of scope (decided 11 Dec 2026): skipping the intro movies by default.
 
