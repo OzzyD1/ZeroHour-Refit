@@ -34,7 +34,7 @@ Known blocker: the MinGW build imports `d3dx8d.dll` (debug D3DX8, not on stock W
 
 ## Phase 1: dedicated GPU selection
 
-Export two symbols from the exe so the NVIDIA Optimus and AMD switchable-graphics drivers launch the game on the dGPU. Done and compiled in the workspace; it still needs a playtest.
+Export two symbols from the exe so the NVIDIA Optimus and AMD switchable-graphics drivers launch the game on the dGPU. Built and kept, but on the reference laptop it only takes effect once the game renders through D3D9 (see the probe result below), so this phase is completed by Phase 3.
 
 Upstream status: issue #880 ("Game selects the default GPU") is open; PR #2923 added this export and was closed unmerged. Read the maintainers' reasoning before re-proposing.
 
@@ -48,16 +48,26 @@ extern "C"
 }
 ```
 
-**Why this works:** on hybrid laptops D3D only sees one adapter (the iGPU, which drives the panel). The Optimus driver reads the export table at process start and routes rendering through the dGPU. NVIDIA control panel profiles often fail to catch `generalszh.exe` / `game.dat`, which is why manual overrides didn't stick.
+**How it is meant to work:** on hybrid laptops D3D only sees one adapter (the iGPU, which drives the panel). The Optimus driver reads the export table at process start and routes rendering through the dGPU. NVIDIA control panel profiles often fail to catch `generalszh.exe` / `game.dat`, which is why manual overrides didn't stick. In practice the driver ignores the exports for a D3D8 process on the reference laptop; see the probe result.
 
 **Verify:**
 
 - [x] `objdump -p generalszh.exe` lists both exports (confirmed on MinGW build)
 - [x] VC6 GenCI build (`GeneralsMD-vc6+t+e`) also lists both exports
-- [ ] In game, the NVIDIA GPU activity tray icon lists `generalszh.exe` (RTX 5070)
+- [ ] In game, the NVIDIA GPU activity tray icon lists `generalszh.exe` (RTX 5070). Blocked until Phase 3: fails under D3D8.
 - [ ] Works in Legion Toolkit Hybrid mode without changing to dGPU-only
 
 **Playtest 1 (11 Dec 2026): failed.** The exports are present, but the game still ran on the iGPU (AMD Radeon 610M, Legion Hybrid mode). Setting `generalszh.exe` to "High performance" in Windows Graphics settings did not move it either. The game itself ran well, alt-tabbed and reached the menu, unlike retail `game.dat`. Next: find out why the driver ignores the exports (iGPU model, driver version, whether the Windows per-app GPU preference works). A fallback that needs no registry: in Phase 3, create the D3D9 device through D3D9On12 on a D3D12 device made on the high-performance adapter (`IDXGIFactory6::EnumAdapterByGpuPreference`).
+
+**GPU probe result (11 Dec 2026).** `scripts/gpu-probe/` builds three small stand-alone test programs (32-bit, MinGW). Checked with the NVIDIA GPU activity tray icon on the reference laptop (Legion, RTX 5070 plus AMD Radeon 610M, Hybrid mode):
+
+| Probe | Setup | Ran on |
+| --- | --- | --- |
+| `gpu_probe_d3d8.exe` | D3D8, with the exports (the game today) | AMD iGPU |
+| `gpu_probe_d3d9.exe` | D3D9, with the exports | NVIDIA dGPU |
+| `gpu_probe_d3d9on12.exe` | D3D9On12 on a D3D12 device made on the high-performance adapter | NVIDIA dGPU |
+
+Conclusion: the GPU problem is D3D8 itself; nothing in code moves a D3D8 game to the dGPU on this laptop. Plain D3D9 with the existing exports is enough, so Phase 3 needs no D3D9On12 layer (which would add a translation layer, overhead and its own rendering bugs). D3D9On12 stays documented as a fallback if a later laptop or driver ignores the exports under D3D9 too. Not tested: a D3D9 probe *without* the exports, so it is unknown whether the exports or the driver's default handling of D3D9 made the difference; the exports stay either way.
 
 **Follow-up (optional):** an `Options.ini` key `PreferredGPU = auto | high | low` that sets these from config instead of hard-coding. That needs a tiny launcher stub, since exports are read before `main`. Low priority.
 
@@ -107,7 +117,7 @@ Extended camera zoom-out (single player), widescreen-correct camera (Phase 5), c
 
 ## Phase 3: native DX9 renderer
 
-Port the WW3D2 renderer from Direct3D 8 to Direct3D 9 in place, and remove D3DX at the same time. The game then depends only on `d3d9.dll`, which ships with every Windows install, so there are no wrapper or extra DLLs. That also removes the MinGW `d3dx8d.dll` blocker.
+Port the WW3D2 renderer from Direct3D 8 to Direct3D 9 in place, and remove D3DX at the same time. This also completes Phase 1: the GPU probe showed the game only moves to the dedicated GPU once it renders through D3D9. The game then depends only on `d3d9.dll`, which ships with every Windows install, so there are no wrapper or extra DLLs. That also removes the MinGW `d3dx8d.dll` blocker.
 
 ### Footprint (measured at `da86afa`)
 
@@ -245,7 +255,7 @@ Before starting: check whether upstream has or plans this, so it isn't built twi
 
 ### Order
 
-1. **Phase 1, GPU.** Already built; one playtest away.
+1. **Phase 1, GPU.** Exports built and kept; they take effect with Phase 3 (D3D8 is ignored by the driver on the reference laptop).
 2. **Phase 2, out of the box.** Gives a playable, improved exe early, and its display-mode work is a prerequisite for testing DX9 device resets.
 3. **Phase 3, DX9.** Largest piece. Done after Phase 2 so there's always a working build to fall back on.
 4. **Phase 5, UI scaling.** Independent of the renderer, mostly GUI layer code.
