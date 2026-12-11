@@ -12,7 +12,8 @@ Goal: a Zero Hour exe that runs out of the box on a modern Windows laptop with h
 | Game data | Player's own EA app or Steam install, read in place, never redistributed |
 | Target | Zero Hour only (`GeneralsMD/`); Generals (`Generals/`) not in scope |
 | Architecture | 32-bit (x86); 64-bit deferred until after DX9 |
-| Out of scope | Multiplayer compatibility with the retail game, multithreading, gameplay or balance changes |
+| Compiler | Modern MSVC (`win32` preset). Not VC6: matching retail maths is not a goal, but the simulation must stay deterministic so our own replays, and multiplayer between copies of our exe if ever wanted, keep working |
+| Out of scope | Multiplayer compatibility with retail or upstream builds, multithreading, gameplay or balance changes. Multiplayer between copies of our own exe stays possible later because the simulation stays deterministic |
 | Licence | GPL v3: fork stays public, every release ships with source |
 
 Dropping multiplayer frees us from matching the retail exe's behaviour. Replay determinism still matters as a free regression test (see Testing).
@@ -29,15 +30,15 @@ ZeroHour-Refit is a new, modern platform for Zero Hour. First a solid foundation
 
 **The foundation is done when all of these ship:**
 
-- [ ] Runs out of the box on a hybrid laptop (Phases 1 and 2)
-- [ ] DX9 without D3DX, dedicated GPU chosen in code (Phase 3)
+- [ ] Runs out of the box on a hybrid laptop (Phase 2)
+- [ ] DX9 without D3DX, which also puts the game on the dedicated GPU with the existing exports (Phase 3, completes Phase 1)
 - [ ] UI scaling, key rebinding, smooth movement (Phases 5, 4, 6)
 - [ ] 64-bit, with replays proving the logic is unchanged
 - [ ] GameSpy removed
 
 Anything not on this list waits until the foundation is done.
 
-**Why game logic stays untouched:** multiplayer is lockstep. Every PC simulates the same game from the same orders, and players stay in sync only if every build calculates exactly the same result. Replays are the same mechanism, so a passing replay check is the proof that two builds (32 and 64-bit, different compilers) can play together.
+**Why game logic stays untouched:** multiplayer is lockstep. Every PC simulates the same game from the same orders, and players stay in sync only if every build calculates exactly the same result. Replays are the same mechanism, so a passing replay check on our own baseline replays proves a change (DX9, 64-bit, a compiler update) left the logic alone and copies of our exe can still play together.
 
 ## Build and branch workflow
 
