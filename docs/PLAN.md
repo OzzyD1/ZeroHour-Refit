@@ -4,7 +4,7 @@ Dec 10, 2026 · @Ozzy Domarkas
 
 ## Scope
 
-Goal: a Zero Hour exe that runs out of the box on a modern Windows laptop, on the dedicated GPU, rendering natively in DX9 and looking right at 2560x1600 (16:10), with no GenPatcher, GenTool or wrapper DLLs.
+Goal: a Zero Hour exe that runs out of the box on a modern Windows laptop with hybrid graphics (integrated GPU plus dedicated GPU), on the dedicated GPU, rendering natively in DX9 and looking right at 2560x1600 (16:10), with no GenPatcher, GenTool or wrapper DLLs.
 
 | Item | Decision |
 | --- | --- |
@@ -25,7 +25,7 @@ All builds run in the cloud: GitHub Actions on the fork, plus Claude's Linux wor
 2. Branches: `main` mirrors upstream untouched; `modern` holds our work; one feature branch per phase (`feat/gpu-select`, `feat/no-registry`, `feat/dx9`, ...), merged into `modern`.
 3. Two builds per push:
    - MinGW i686 cross-compile (`cmake --preset mingw-w64-i686`, target `z_generals`). Already proven in Claude's workspace: Zero Hour compiled cleanly with the GPU patch.
-   - The MSVC win32 preset upstream uses for weekly releases, on GitHub's Windows runners. This is the build we actually play.
+   - The MSVC builds on GitHub's Windows runners. Upstream's weekly releases use the `vc6-weekly` preset, so the `GeneralsMD-vc6+t+e` GenCI artifact is the one to playtest.
 4. Each successful `modern` build uploads a zip artifact: `generalszh.exe` plus any DLLs it needs, which the player extracts next to the game.
 5. Weekly: merge upstream `main` into `modern`. Keep every change small, isolated and behind a `#define` or config flag where practical, so merges stay clean.
 6. Changes upstream would accept (crash fixes, display fixes) are offered back as PRs, so we stop maintaining them.
@@ -34,7 +34,7 @@ Known blocker: the MinGW build imports `d3dx8d.dll` (debug D3DX8, not on stock W
 
 ## Phase 1: dedicated GPU selection
 
-Export two symbols from the exe so the NVIDIA Optimus and AMD switchable-graphics drivers launch the game on the dGPU. Done and compiled in the workspace; it still needs a playtest.
+Export two symbols from the exe so the NVIDIA Optimus and AMD switchable-graphics drivers launch the game on the dGPU. Built and kept, but on the reference laptop it only takes effect once the game renders through D3D9 (see the probe result below), so this phase is completed by Phase 3.
 
 Upstream status: issue #880 ("Game selects the default GPU") is open; PR #2923 added this export and was closed unmerged. Read the maintainers' reasoning before re-proposing.
 
@@ -48,13 +48,26 @@ extern "C"
 }
 ```
 
-**Why this works:** on hybrid laptops D3D only sees one adapter (the iGPU, which drives the panel). The Optimus driver reads the export table at process start and routes rendering through the dGPU. NVIDIA control panel profiles often fail to catch `generalszh.exe` / `game.dat`, which is why manual overrides didn't stick.
+**How it is meant to work:** on hybrid laptops D3D only sees one adapter (the iGPU, which drives the panel). The Optimus driver reads the export table at process start and routes rendering through the dGPU. NVIDIA control panel profiles often fail to catch `generalszh.exe` / `game.dat`, which is why manual overrides didn't stick. In practice the driver ignores the exports for a D3D8 process on the reference laptop; see the probe result.
 
 **Verify:**
 
 - [x] `objdump -p generalszh.exe` lists both exports (confirmed on MinGW build)
-- [ ] In game, Task Manager > GPU engine column shows "GPU 1 - 3D" (RTX 5070)
+- [x] VC6 GenCI build (`GeneralsMD-vc6+t+e`) also lists both exports
+- [ ] In game, the NVIDIA GPU activity tray icon lists `generalszh.exe` (RTX 5070). Blocked until Phase 3: fails under D3D8.
 - [ ] Works in Legion Toolkit Hybrid mode without changing to dGPU-only
+
+**Playtest 1 (11 Dec 2026): failed.** The exports are present, but the game still ran on the iGPU (AMD Radeon 610M, Legion Hybrid mode). Setting `generalszh.exe` to "High performance" in Windows Graphics settings did not move it either. The game itself ran well, alt-tabbed and reached the menu, unlike retail `game.dat`. Next: find out why the driver ignores the exports (iGPU model, driver version, whether the Windows per-app GPU preference works). A fallback that needs no registry: in Phase 3, create the D3D9 device through D3D9On12 on a D3D12 device made on the high-performance adapter (`IDXGIFactory6::EnumAdapterByGpuPreference`).
+
+**GPU probe result (11 Dec 2026).** `scripts/gpu-probe/` builds three small stand-alone test programs (32-bit, MinGW). Checked with the NVIDIA GPU activity tray icon on the reference laptop (Legion, RTX 5070 plus AMD Radeon 610M, Hybrid mode):
+
+| Probe | Setup | Ran on |
+| --- | --- | --- |
+| `gpu_probe_d3d8.exe` | D3D8, with the exports (the game today) | AMD iGPU |
+| `gpu_probe_d3d9.exe` | D3D9, with the exports | NVIDIA dGPU |
+| `gpu_probe_d3d9on12.exe` | D3D9On12 on a D3D12 device made on the high-performance adapter | NVIDIA dGPU |
+
+Conclusion: the GPU problem is D3D8 itself; nothing in code moves a D3D8 game to the dGPU on this laptop. Plain D3D9 with the existing exports is enough, so Phase 3 needs no D3D9On12 layer (which would add a translation layer, overhead and its own rendering bugs). D3D9On12 stays documented as a fallback if a later laptop or driver ignores the exports under D3D9 too. Not tested: a D3D9 probe *without* the exports, so it is unknown whether the exports or the driver's default handling of D3D9 made the difference; the exports stay either way.
 
 **Follow-up (optional):** an `Options.ini` key `PreferredGPU = auto | high | low` that sets these from config instead of hard-coding. That needs a tiny launcher stub, since exports are read before `main`. Low priority.
 
@@ -86,6 +99,7 @@ Also served from `zh.ini` with sane defaults: `Language` (default English), `Use
 | Set Large Address Aware (`/LARGEADDRESSAWARE`, MinGW `-Wl,--large-address-aware`): not found in current build files | CMake link flags | "4GB patch" |
 | Skip EA/logo intro movies by default, `-intro` to restore | `GlobalData` defaults | Manual movie deletion |
 | Default resolution = desktop native when `Options.ini` has none | options load | Hand-editing `Options.ini` |
+| Default max render FPS = monitor refresh rate when `-fps` is not given (logic stays at 30) | `FramePacer` init | `-fps` on the command line or GenTool |
 
 ### 2c. Display modes (fixes the fullscreen issue)
 
@@ -103,7 +117,7 @@ Extended camera zoom-out (single player), widescreen-correct camera (Phase 5), c
 
 ## Phase 3: native DX9 renderer
 
-Port the WW3D2 renderer from Direct3D 8 to Direct3D 9 in place, and remove D3DX at the same time. The game then depends only on `d3d9.dll`, which ships with every Windows install, so there are no wrapper or extra DLLs. That also removes the MinGW `d3dx8d.dll` blocker.
+Port the WW3D2 renderer from Direct3D 8 to Direct3D 9 in place, and remove D3DX at the same time. This also completes Phase 1: the GPU probe showed the game only moves to the dedicated GPU once it renders through D3D9. The game then depends only on `d3d9.dll`, which ships with every Windows install, so there are no wrapper or extra DLLs. That also removes the MinGW `d3dx8d.dll` blocker.
 
 ### Footprint (measured at `da86afa`)
 
@@ -216,15 +230,37 @@ At 2560x1600 that's 3.2x horizontally and 2.67x vertically, so every panel, butt
 - [ ] Same layout correct at 1920x1080, 1920x1200, 3840x2160 and 1280x800
 - [ ] Menus, score screen, load screens and briefing videos checked at 16:10
 
+## Phase 6: smooth movement through render interpolation
+
+Game logic runs at a fixed 30 steps per second (`LOGICFRAMES_PER_SECOND`). Raising the render FPS makes the camera, cursor and UI smoother, but units still move in 30 steps per second. Running the logic at 60 is not an option: every INI timing, script, AI timer, replay and savegame counts in 30 Hz logic frames, and changing it would change gameplay.
+
+Instead the client draws each object between its last two logic states:
+
+1. Each `Drawable` keeps its previous and current logic transform (position, rotation, turret angles).
+2. Each render frame computes `alpha` = time since the last logic step / logic step length (0 to 1), from `FramePacer`.
+3. Drawing uses the blend: position lerp, rotation slerp. Objects that teleport, spawn or die this step snap instead of blending.
+4. Also covered: projectiles, particles that follow objects, W3D animation frames, the camera follow target.
+
+Game logic is never touched, so replays still pass. Cost: up to one logic step (33 ms) of extra visual delay. Gated behind an `Options.ini` key, `SmoothMovement = yes | no`.
+
+Before starting: check whether upstream has or plans this, so it isn't built twice.
+
+### Exit criteria
+
+- [ ] At 120 FPS, a unit crossing the screen moves smoothly, with no stutter or rubber-banding
+- [ ] Replays still match (CI or the local replay check)
+- [ ] No visual glitches on teleport, garrison enter or exit, transport load, building placement or death
+
 ## Order of work, testing and risks
 
 ### Order
 
-1. **Phase 1, GPU.** Already built; one playtest away.
+1. **Phase 1, GPU.** Exports built and kept; they take effect with Phase 3 (D3D8 is ignored by the driver on the reference laptop).
 2. **Phase 2, out of the box.** Gives a playable, improved exe early, and its display-mode work is a prerequisite for testing DX9 device resets.
 3. **Phase 3, DX9.** Largest piece. Done after Phase 2 so there's always a working build to fall back on.
 4. **Phase 5, UI scaling.** Independent of the renderer, mostly GUI layer code.
 5. **Phase 4, rebinding.** Independent; can slot in whenever.
+6. **Phase 6, interpolation.** After DX9, since both touch how the client draws each frame.
 
 Each phase ends with a tagged release zip on the fork.
 

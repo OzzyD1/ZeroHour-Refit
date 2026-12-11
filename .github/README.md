@@ -2,6 +2,8 @@
 
 Zero Hour, refitted for modern PCs. Download, extract, play: no GenPatcher, no GenTool, no wrapper DLLs.
 
+Built especially for modern laptops with hybrid graphics (an integrated GPU plus a dedicated NVIDIA or AMD GPU) and high-resolution 16:10 screens, where the original game often won't start, runs on the wrong GPU or looks stretched.
+
 > **Based on [TheSuperHackers/GeneralsGameCode](https://github.com/TheSuperHackers/GeneralsGameCode).** All engine modernisation, bug fixing and the build system come from their work. This fork adds a narrow layer on top, focused on running out of the box on a modern Windows PC. Their original README is kept at [`/README.md`](../README.md).
 
 ## Status
@@ -28,6 +30,7 @@ Zero Hour, refitted for modern PCs. Download, extract, play: no GenPatcher, no G
 - [ ] Native DirectX 9 renderer with no D3DX dependency
 - [ ] UI scaling option, no stretching at 16:10 and 16:9
 - [ ] In-game key rebinding
+- [ ] Smooth unit movement above 30 FPS (render interpolation, game logic unchanged)
 
 Full technical plan: [`docs/PLAN.md`](../docs/PLAN.md)
 
