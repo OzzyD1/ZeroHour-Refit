@@ -115,28 +115,64 @@ All registry reads go through 5 functions in `GeneralsMD/Code/GameEngine/Source/
 
 Also served from `zh.ini` with sane defaults: `Language` (default English), `UserDataLeafName` (read in `GlobalData.cpp:1383`), version and map-pack values. The exe never **writes** the registry.
 
-### 2b. Startup cruft
+## Phase 2.5: out of the box
 
-| Fix | Where | Replaces |
-| --- | --- | --- |
-| Remove DirectX 8.1 version check and warning | device init | GenPatcher DX8.1 fix |
-| Ignore or warn about known stray loose files in the game dir instead of loading them | file system init | GenPatcher loose-file cleanup |
-| Set Large Address Aware (`/LARGEADDRESSAWARE`, MinGW `-Wl,--large-address-aware`): not found in current build files | CMake link flags | "4GB patch" |
-| Skip EA/logo intro movies by default, `-intro` to restore | `GlobalData` defaults | Manual movie deletion |
-| Default resolution = desktop native when `Options.ini` has none | options load | Hand-editing `Options.ini` |
-| Default max render FPS = monitor refresh rate when `-fps` is not given (logic stays at 30) | `FramePacer` init | `-fps` on the command line or GenTool |
+Branch `feat/out-of-box`. Everything else a fresh EA app or Steam install needs to start and look right, without GenPatcher or GenTool. Audited against the code and the PCGamingWiki Generals / Zero Hour pages on 11 Dec 2026.
 
-### 2c. Display modes (fixes the fullscreen issue)
+### Already fixed upstream (nothing to do)
 
-Current window: `WS_POPUP` created in `WinMain.cpp:721`; mode changes go through `DX8Wrapper::Set_Device_Resolution` / `Toggle_Windowed` / `Reset_Device` in `dx8wrapper.cpp`.
+| Problem | Upstream fix |
+| --- | --- |
+| Only 4:3 resolutions listed in Options | Filter removed (`W3DDisplay.cpp`); any mode at least 800 wide with 24-bit colour is listed. Check once that 2560x1600 shows up |
+| Alt-tab crash at non-standard resolutions | Device reset moved to `WM_ACTIVATEAPP` (`WinMain.cpp`) |
+| Old EA `dbghelp.dll` in the game folder crashes D3D init ("DirectX 8.1" error) | `DbgHelpGuard` loads the system copy before D3D starts (`dx8wrapper.cpp`, June 2025) |
+| Frame rate tied to game speed | Logic time scale in `FramePacer` (Aug 2025), but **off by default**: see step 6 |
+| MSAA, anisotropic filtering | In the options |
 
-- New `Options.ini` key `DisplayMode = Borderless | Fullscreen | Windowed`, default **Borderless** at desktop resolution. No mode switch means no device reset, no alt-tab crash and no black screen.
-- Exclusive fullscreen kept as an option; upstream issue #3049 (exclusive fullscreen broken for about 45 s after startup) gets fixed here or picked up from upstream.
-- Alt-tab: on `WM_ACTIVATEAPP` false in fullscreen, minimise and pause rendering; on return, `Reset_Device(true)`. Borderless needs none of this.
-- `ClipCursor` to the client rect while focused in Borderless/Windowed, so edge scrolling works on any monitor setup (replaces GenPatcher's separate EdgeScroller program).
-- DPI: `app.manifest` already declares PerMonitorV2, so nothing to do. Confirm the window lands at true 2560x1600 at 150% Windows scaling.
+### Steps, in order
 
-### 2d. GenTool features worth absorbing
+1. **Large Address Aware.** Link flag for MSVC (`/LARGEADDRESSAWARE`) and MinGW (`-Wl,--large-address-aware`): the 32-bit exe may use 4 GB instead of 2 GB. Replaces the "4GB patch". Check: `objdump -p` shows the flag.
+2. **Native resolution on first launch.** With no `Resolution` in `Options.ini`, use the desktop resolution instead of 800x600 (fallback in `OptionPreferences::getResolution`). `DEFAULT_DISPLAY_WIDTH` stays 800 because UI scaling uses it as the base. Also look at falling back to desktop resolution when device creation fails with a saved, unsupported resolution, which today shows the misleading "DirectX 8.1" error (`W3DDisplay.cpp`).
+3. **Missing or broken `Options.ini`.** The wiki reports "Technical Difficulties"; the code appears to fall back to defaults already. Playtest by renaming `Options.ini`; change code only if it fails.
+4. **Exclusive fullscreen refresh rate.** Today it asks for `D3DPRESENT_RATE_DEFAULT` (`dx8wrapper.cpp`), often 60 Hz. Use the desktop rate when the resolution matches, otherwise the highest rate the mode supports.
+5. **Display modes.** `Options.ini` key `DisplayMode = Borderless | Fullscreen | Windowed`, default **Borderless** at desktop resolution: no mode switch, so no device reset, no alt-tab crash, no black screen. `-win` and `-fullscreen` keep working.
+   - Exclusive fullscreen stays an option; upstream issue #3049 (broken for about 45 s after startup) is fixed here or picked up from upstream.
+   - Edge scrolling: check upstream's cursor capture (`Win32Mouse.cpp`) in Borderless; add `ClipCursor` to the client rect only if needed.
+   - DPI: `app.manifest` declares PerMonitorV2. Confirm the window is a true 2560x1600 at 150% Windows scaling.
+6. **Render rate separate from game speed, by default.** See below.
+
+Parked: stray loose files in the game folder (the wiki names no specific files; not guessing). Out of scope (decided 11 Dec 2026): skipping the intro movies by default.
+
+**Later: in-game menu entries** for `DisplayMode` and `MaxRenderFPS`. This needs a changed Options window layout, shipped as our own override file (see the data-file rule), so it waits until there is a second reason to touch the menu, such as Phase 4 or 5.
+
+### Step 6 in detail: render rate and game speed
+
+**The problem.** The main loop does one logic step (1/30 s of game time: movement, weapons, AI) and draws one picture, then repeats. By default it does exactly one logic step per picture, so the 30 FPS render cap (`FramesPerSecondLimit = 30` in EA's `GameData.ini`) is the only thing that keeps the game at normal speed. Raise the cap to 60 and the whole game runs twice as fast. In skirmish, the "game speed" slider is really that render cap. Upstream added a mode where logic follows the real clock (an accumulator in `GameEngine::canUpdateRegularGameLogic`) while pictures are drawn faster, but it is off unless the player presses the logic time scale hotkey (`FramePacer.cpp`, `m_enableLogicTimeScale = FALSE`). In network games the network sets the logic rate, so that path is already separate.
+
+**The change.**
+
+- New `Options.ini` key `MaxRenderFPS = auto | <number> | uncapped`, default `auto` = refresh rate of the monitor the game is on (`EnumDisplaySettings`), falling back to 60 if Windows can't report it. `30` gives today's behaviour.
+- At the start of each single-player, skirmish and campaign game (`MSG_NEW_GAME` handler, `GameLogicDispatch.cpp`), turn on the logic time scale at the game-speed value (30 by default) and use `MaxRenderFPS` as the render cap. The skirmish slider sets the logic rate, not the render cap.
+- Untouched: `GlobalData::m_framesPerSecondLimit` and `GameData.ini`. That value also limits logic speed in network games (`ConnectionManager.cpp`), and `GameData.ini` is in the INI CRC.
+- Behind a `#define`.
+
+**Why it is safe for determinism.** The simulation counts logic steps, not seconds. This changes when a step runs, never what it calculates. Replays record the same game-speed value, and the headless replay check runs at full speed anyway.
+
+**What the player sees.** Camera, cursor, UI and particles run at the render rate (up to 240 on the reference laptop). Units still move in 30 steps per second, which can look like judder against a smooth camera until Phase 6 adds interpolation. Why not uncapped by default: frames above the refresh rate are never shown in Borderless, and on a laptop they only cost heat, fan noise, battery and possibly coil whine. A PC that can't reach the cap simply runs slower pictures at normal game speed. Below 30 FPS the game slows down as retail always did, since the engine does at most one logic step per picture; unchanged here.
+
+**Checks.** Client code that still advances per picture instead of per unit of time runs too fast at high FPS; upstream converted many places (particles, sway, window animations, camera), grep and playtest for the rest. Frame limiter accuracy at 240 Hz (about 4 ms per frame).
+
+**Why it matters for later.** Phase 6 draws units between their last two logic states using `alpha` = time since the last logic step / step length. That only has an effect when there are several pictures per logic step, which this step provides, so Phase 6 then adds only the blending.
+
+### Data files: what we may ship
+
+1. **EA's files, or edited copies, in our zip: never.** The GPL covers EA's source code, not the game data.
+2. **Editing the player's installed files in place: no.** Legal (GenPatcher does it), but "verify files" in Steam or the EA app undoes it, and it can't be cleanly uninstalled.
+3. **Our own small override files, loaded on top of EA's: allowed.** Our own text, only the values we change, deleting them restores retail. The engine already loads `Data\INI\Default\X` then `Data\INI\X`, and extra `CommandMap` folders (`GameEngine.cpp`).
+
+The real limit is the INI CRC: `GameEngine.cpp` feeds every logic INI (objects, weapons, AI, `GameData`) into `xferCRC`, so changing those can change game logic. Client-only data has no CRC: key bindings (`CommandMap`), window layouts, fonts. Override files go there; anything in a CRC'd INI is done in client code instead.
+
+### GenTool features worth absorbing
 
 Extended camera zoom-out (single player), widescreen-correct camera (Phase 5), crash dumps (`MiniDumper` already in the tree). Online, anti-cheat and observer features are out of scope.
 
@@ -277,6 +313,8 @@ Instead the client draws each object between its last two logic states:
 
 Game logic is never touched, so replays still pass. Cost: up to one logic step (33 ms) of extra visual delay. Gated behind an `Options.ini` key, `SmoothMovement = yes | no`.
 
+Prerequisite: Phase 2.5 step 6 (render rate separate from game speed by default); without it there is only one picture per logic step and nothing to blend.
+
 Before starting: check whether upstream has or plans this, so it isn't built twice.
 
 ### Exit criteria
@@ -290,7 +328,7 @@ Before starting: check whether upstream has or plans this, so it isn't built twi
 ### Order
 
 1. **Phase 1, GPU.** Exports built and kept; they take effect with Phase 3 (D3D8 is ignored by the driver on the reference laptop).
-2. **Phase 2, out of the box.** Gives a playable, improved exe early, and its display-mode work is a prerequisite for testing DX9 device resets.
+2. **Phase 2 and 2.5, out of the box.** Phase 2 (no registry) is done. Phase 2.5 gives a playable, improved exe early, and its display-mode work is a prerequisite for testing DX9 device resets.
 3. **Phase 3, DX9.** Largest piece. Done after Phase 2 so there's always a working build to fall back on.
 4. **Phase 5, UI scaling.** Independent of the renderer, mostly GUI layer code.
 5. **Phase 4, rebinding.** Independent; can slot in whenever.
