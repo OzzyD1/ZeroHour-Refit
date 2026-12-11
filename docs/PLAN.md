@@ -78,6 +78,8 @@ GenPatcher fixes the install from outside (registry, loose files, DX8 check) and
 
 ### 2a. Find the game data without the registry
 
+**Status (11 Dec 2026): done** on `feat/no-registry`. Playtested on the EA app install with the `win32+t+e` build: launches and plays with all EA registry keys removed (`scripts/registry-test/`), and EA's `game.dat` still works after restoring them. Not tested: Steam install, the folder picker.
+
 The main registry dependency: `BIGFileSystem.cpp:94` calls `GetStringFromGeneralsRegistry("", "InstallPath", ...)` to locate the **base Generals** `.big` archives that Zero Hour loads alongside its own. Missing or wrong keys after an EA app or Steam install are the classic "won't launch" bug.
 
 All registry reads go through 5 functions in `GeneralsMD/Code/GameEngine/Source/Common/System/registry.cpp` (`GetStringFromGeneralsRegistry`, `GetStringFromRegistry`, `GetUnsignedIntFromRegistry`, `GetRegistryLanguage`, `GetRegistryGameName`). Replace their bodies with a resolver, so no call sites change:

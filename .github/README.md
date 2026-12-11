@@ -24,7 +24,7 @@ Built especially for modern laptops with hybrid graphics (an integrated GPU plus
 ## Planned features
 
 - [ ] Dedicated GPU on hybrid laptops (NVIDIA Optimus, AMD switchable graphics)
-- [ ] Finds EA app and Steam installs without registry entries
+- [x] Finds EA app and Steam installs without registry entries (tested on the EA app)
 - [ ] Borderless fullscreen by default, working alt-tab, cursor locked for edge scrolling
 - [ ] No DirectX 8.1 warning, Large Address Aware, native resolution by default
 - [ ] Native DirectX 9 renderer with no D3DX dependency
