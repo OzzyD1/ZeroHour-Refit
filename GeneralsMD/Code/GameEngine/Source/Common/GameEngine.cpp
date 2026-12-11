@@ -195,17 +195,12 @@ static Int getMaxRenderFpsOption()
 			return clamp<Int>(MinFps, fps, MaxFps);
 	}
 
-	// auto: refresh rate of the monitor the game window is on
-	extern HWND ApplicationHWnd;
-	MONITORINFOEXA monitorInfo;
-	memset(&monitorInfo, 0, sizeof(monitorInfo));
-	monitorInfo.cbSize = sizeof(monitorInfo);
-	HMONITOR monitor = ::MonitorFromWindow(ApplicationHWnd, MONITOR_DEFAULTTOPRIMARY);
+	// auto: refresh rate of the primary display, which is where the game window opens.
+	// (The multi-monitor API is not in the VC6 headers, so EnumDisplaySettings on the primary.)
 	DEVMODEA mode;
 	memset(&mode, 0, sizeof(mode));
 	mode.dmSize = sizeof(mode);
-	if (::GetMonitorInfoA(monitor, &monitorInfo)
-		&& ::EnumDisplaySettingsA(monitorInfo.szDevice, ENUM_CURRENT_SETTINGS, &mode)
+	if (::EnumDisplaySettingsA(nullptr, ENUM_CURRENT_SETTINGS, &mode)
 		&& mode.dmDisplayFrequency > 1) // 0 and 1 mean "hardware default"
 	{
 		return clamp<Int>(MinFps, (Int)mode.dmDisplayFrequency, MaxFps);

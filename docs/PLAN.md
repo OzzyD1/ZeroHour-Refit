@@ -156,7 +156,7 @@ Parked: stray loose files in the game folder (the wiki names no specific files; 
 
 **The change.**
 
-- New `Options.ini` key `MaxRenderFPS = auto | <number> | uncapped`, default `auto` = refresh rate of the monitor the game is on (`EnumDisplaySettings`), falling back to 60 if Windows can't report it. `30` gives today's behaviour.
+- New `Options.ini` key `MaxRenderFPS = auto | <number> | uncapped`, default `auto` = refresh rate of the primary display, where the game window opens (`EnumDisplaySettings`), falling back to 60 if Windows can't report it. `30` gives today's behaviour.
 - "Game speed" is set in four places, all of which used the render cap: engine start (`GameEngine.cpp`, the 30 from `GameData.ini`), a new game or replay (`MSG_NEW_GAME`, `GameLogicDispatch.cpp`, carrying the skirmish slider value), `ScriptEngine::reset` and the map script action `SET_FPS_LIMIT`. They now call `FramePacer::setGameSpeedFps`, which sets the logic time scale and turns it on. The render cap is set once at engine start from `MaxRenderFPS`, and the Ctrl +/- hotkeys still change it.
 - Two things speed time up by lifting the fps limit so logic runs flat out: the map script action `SET_VISUAL_SPEED_MULTIPLIER` (view time multiplier, used in scripted scenes) and fast mode in EA's developer script debugger (`DebugWindow.dll`, `-scriptDebug`). With the logic time scale on, `FramePacer::getActualLogicTimeScaleFps` returns uncapped in those cases, so they keep working. Neither is cutscene skipping.
 - The headless replay check is unaffected: `ReplaySimulation` calls the logic update directly.
