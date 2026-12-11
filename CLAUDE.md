@@ -1,6 +1,6 @@
 # ZeroHour-Refit: notes for Claude
 
-Fork of TheSuperHackers/GeneralsGameCode. Owner: Ozzy (GitHub OzzyD1). Goal: Zero Hour runs out of the box on modern Windows, renders in native DX9 and looks right at 2560x1600. Full plan: `docs/PLAN.md`. Read it before starting a phase.
+Fork of TheSuperHackers/GeneralsGameCode. Owner: Ozzy (GitHub OzzyD1). Goal: Zero Hour runs out of the box on modern Windows, especially laptops with hybrid graphics (iGPU plus dGPU), renders in native DX9 and looks right at 2560x1600. Full plan: `docs/PLAN.md`. Read it before starting a phase.
 
 ## Scope
 
@@ -26,7 +26,7 @@ Fork of TheSuperHackers/GeneralsGameCode. Owner: Ozzy (GitHub OzzyD1). Goal: Zer
 ## Building
 
 - Quick compile check on Linux: `cmake --preset mingw-w64-i686` with Zero Hour only, target `z_generals`. The MinGW exe imports `d3dx8d.dll`, so it's not for playtesting until D3DX is removed.
-- Playtest builds: upstream's MSVC win32 preset via GitHub Actions.
+- Playtest builds: the `GeneralsMD-vc6+t+e` artifact from the GenCI workflow (VC6 is what upstream's weekly releases use).
 
 ## Key locations
 
