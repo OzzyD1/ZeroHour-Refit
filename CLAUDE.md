@@ -5,7 +5,7 @@ Fork of TheSuperHackers/GeneralsGameCode. Owner: Ozzy (GitHub OzzyD1). Goal: Zer
 ## Scope
 
 - Zero Hour only (`GeneralsMD/`, shared `Core/`). Don't touch `Generals/` unless a shared change requires it.
-- Out of scope: multiplayer compatibility, multithreading, gameplay or balance changes, bundling any EA asset.
+- Out of scope: multiplayer compatibility with retail or upstream builds, multithreading, gameplay or balance changes, bundling any EA asset.
 - 32-bit stays until the DX9 port is done.
 
 ## Rules
@@ -26,7 +26,7 @@ Fork of TheSuperHackers/GeneralsGameCode. Owner: Ozzy (GitHub OzzyD1). Goal: Zer
 ## Building
 
 - Quick compile check on Linux: `cmake --preset mingw-w64-i686` with Zero Hour only, target `z_generals`. The MinGW exe imports `d3dx8d.dll`, so it's not for playtesting until D3DX is removed.
-- Playtest builds: the `GeneralsMD-vc6+t+e` artifact from the GenCI workflow (VC6 is what upstream's weekly releases use).
+- Playtest builds: the `GeneralsMD-win32+t+e` artifact from the GenCI workflow (modern MSVC). Decision 11 Dec 2026: the fork uses a modern compiler; matching VC6 / retail maths is not a goal, determinism between copies of our own exe is. VC6 builds may keep running in CI but are not required to pass for our own code.
 
 ## Key locations
 

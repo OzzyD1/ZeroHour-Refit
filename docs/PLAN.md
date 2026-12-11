@@ -12,7 +12,8 @@ Goal: a Zero Hour exe that runs out of the box on a modern Windows laptop with h
 | Game data | Player's own EA app or Steam install, read in place, never redistributed |
 | Target | Zero Hour only (`GeneralsMD/`); Generals (`Generals/`) not in scope |
 | Architecture | 32-bit (x86); 64-bit deferred until after DX9 |
-| Out of scope | Multiplayer compatibility, multithreading, gameplay or balance changes |
+| Compiler | Modern MSVC (`win32` preset). Not VC6: matching retail maths is not a goal, but the simulation must stay deterministic so our own replays, and multiplayer between copies of our exe if ever wanted, keep working |
+| Out of scope | Multiplayer compatibility with retail or upstream builds, multithreading, gameplay or balance changes. Multiplayer between copies of our own exe stays possible later because the simulation stays deterministic |
 | Licence | GPL v3: fork stays public, every release ships with source |
 
 Dropping multiplayer frees us from matching the retail exe's behaviour. Replay determinism still matters as a free regression test (see Testing).
@@ -25,7 +26,7 @@ All builds run in the cloud: GitHub Actions on the fork, plus Claude's Linux wor
 2. Branches: `main` mirrors upstream untouched; `modern` holds our work; one feature branch per phase (`feat/gpu-select`, `feat/no-registry`, `feat/dx9`, ...), merged into `modern`.
 3. Two builds per push:
    - MinGW i686 cross-compile (`cmake --preset mingw-w64-i686`, target `z_generals`). Already proven in Claude's workspace: Zero Hour compiled cleanly with the GPU patch.
-   - The MSVC builds on GitHub's Windows runners. Upstream's weekly releases use the `vc6-weekly` preset, so the `GeneralsMD-vc6+t+e` GenCI artifact is the one to playtest.
+   - The MSVC builds on GitHub's Windows runners. Playtest the `GeneralsMD-win32+t+e` GenCI artifact (modern MSVC). Upstream's weekly releases use VC6 for retail compatibility, which this fork doesn't need.
 4. Each successful `modern` build uploads a zip artifact: `generalszh.exe` plus any DLLs it needs, which the player extracts next to the game.
 5. Weekly: merge upstream `main` into `modern`. Keep every change small, isolated and behind a `#define` or config flag where practical, so merges stay clean.
 6. Changes upstream would accept (crash fixes, display fixes) are offered back as PRs, so we stop maintaining them.
@@ -158,6 +159,14 @@ Add `d3dtypes_compat.h` with engine-owned aliases (for example `RTS_D3DDevice` f
 - `D3DXCreateTexture` / `D3DXLoadSurfaceFromSurface`: plain `CreateTexture` + lock-and-copy with format conversion.
 - Shaders: assemble the existing `vs_1_1` / `ps_1_x` shaders **offline** at build time and embed the bytecode as `const DWORD[]` arrays. No `D3DXAssembleShader` and no compiler DLL at runtime.
 
+### Floating-point state (determinism trap)
+
+The CPU's floating-point settings (precision and rounding) are global per thread, and Direct3D changes them: `CreateDevice` without `D3DCREATE_FPU_PRESERVE` switches the x87 unit to single precision, and drivers can change it too. The game doesn't pass that flag (only with `-preserveFPU`); instead `setFPMode()` (`GameLogic.cpp`) resets precision and rounding at the start of every logic update and around code that calls Direct3D during loading. D3D9 behaves the same way as D3D8 here, so the port must:
+
+- keep `setFPMode()` at every place it is called today, including after any new D3D9 calls made from loading or logic code (device reset, resource recreation);
+- not add `D3DCREATE_FPU_PRESERVE` or change device-creation flags without a replay check;
+- with the modern compiler, float code runs on SSE2, which ignores the x87 settings and uses its own (MXCSR: rounding, flush-to-zero). Extend `setFPMode()` to also pin MXCSR to round-to-nearest with flush-to-zero and denormals-are-zero off, so a driver changing it can't change logic results.
+
 ### Step 4: device lifetime
 
 Plain `IDirect3D9` first, since the engine leans on `D3DPOOL_MANAGED` (`dx8texman`, vertex buffers), which D3D9 keeps. Handle `D3DERR_DEVICELOST` / `DEVICENOTRESET` by releasing and recreating `D3DPOOL_DEFAULT` resources (render targets, dynamic buffers) around `Reset`. Later option: `IDirect3D9Ex`, which avoids device loss and allows flip-model presentation, but bans the managed pool. That's a big refactor, so it gets evaluated after the port.
@@ -268,10 +277,10 @@ Each phase ends with a tagged release zip on the fork.
 ### Testing
 
 - **Replays as regression tests.** Engine changes must not alter game logic, so recorded skirmish replays must play back identically. **The fork's CI cannot run upstream's replay check:** it downloads an encrypted copy of the game data using upstream's R2 secrets, which the fork doesn't have, so `Replay Check` jobs always fail here (seen on `feat/gpu-select` and `feat/no-registry`). Instead, set up a local replay check on the laptop **before Phase 3 starts** (it's the main safety net for the DX9 port):
-  - Copy the replays from upstream's `GeneralsReplays` submodule into `Documents\Command and Conquer Generals Zero Hour Data\Replays\<subfolder>` and its maps into `...\Maps`.
-  - Run from a `.bat` next to the exe: `START /B /W generalszh.exe -jobs 4 -headless -replay <subfolder>/*.rep > replay_check.log`, then `echo %errorlevel%` (0 = all replays match). See `TESTING.md`.
-  - Use the VC6 optimised build (`GeneralsMD-vc6+t+e`, `RTS_BUILD_OPTION_DEBUG` off); other builds are not retail-compatible.
-  - Run it on `modern` once to get a baseline, then after each Phase 3 step. Add our own recorded skirmish replays to the set.
+  - **Our own replays, not upstream's.** Upstream's replays were recorded with the retail exe and only match VC6 builds. With a modern compiler, record a set of skirmish replays (several maps, all factions, long games) with the `win32+t+e` build of `modern` and keep them as the baseline.
+  - Put them in `Documents\Command and Conquer Generals Zero Hour Data\Replays\<subfolder>` and run from a `.bat` next to the exe: `START /B /W generalszh.exe -jobs 4 -headless -replay <subfolder>/*.rep > replay_check.log`, then `echo %errorlevel%` (0 = all replays match). See `TESTING.md`.
+  - Run after each Phase 3 step. A mismatch means game logic changed, or the compiler did: GitHub's runners update MSVC from time to time, which can change float code. On a mismatch, first replay the same files with the baseline exe; if needed, pin the MSVC toolset version in CI.
+  - Optional while our code still builds on VC6: also run upstream's replays on the `vc6+t+e` build as a retail check.
 - **Screenshot set.** Fixed camera positions on 3 maps (menus, desert, snow, water, night), captured before and after each renderer change, compared by eye and by pixel diff.
 - **Laptop test matrix:**
 
