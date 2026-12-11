@@ -119,9 +119,25 @@ Int parseNoLogOrCrash(char *args[], int)
 Int parseWin(char *args[], int)
 {
 	TheWritableGlobalData->m_windowed = true;
+#if RTS_ZEROHOUR
+	TheWritableGlobalData->m_borderless = false;
+	TheWritableGlobalData->m_displayModeFromCommandLine = true;
+#endif
 
 	return 1;
 }
+
+#if RTS_ZEROHOUR
+// ZeroHour-Refit @feature Borderless window covering the monitor (see GlobalData::m_borderless).
+Int parseBorderless(char *args[], int)
+{
+	TheWritableGlobalData->m_windowed = true;
+	TheWritableGlobalData->m_borderless = true;
+	TheWritableGlobalData->m_displayModeFromCommandLine = true;
+
+	return 1;
+}
+#endif
 
 //=============================================================================
 //=============================================================================
@@ -378,6 +394,10 @@ Int parseNoAudio(char *args[], int)
 Int parseNoWin(char *args[], int)
 {
 	TheWritableGlobalData->m_windowed = false;
+#if RTS_ZEROHOUR
+	TheWritableGlobalData->m_borderless = false;
+	TheWritableGlobalData->m_displayModeFromCommandLine = true;
+#endif
 
 	return 1;
 }
@@ -1192,6 +1212,9 @@ static CommandLineParam paramsForStartup[] =
 {
 	{ "-win", parseWin },
 	{ "-fullscreen", parseNoWin },
+#if RTS_ZEROHOUR
+	{ "-borderless", parseBorderless },
+#endif
 
 	// TheSuperHackers @feature helmutbuhler 11/04/2025
 	// This runs the game without a window, graphics, input and audio. You can combine this with -replay

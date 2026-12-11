@@ -173,6 +173,27 @@ StatDumpClass::~StatDumpClass()
 	}
 }
 
+#if RTS_ZEROHOUR
+// ZeroHour-Refit @feature The app window is created before Options.ini is read, so it starts
+// with the fullscreen style. Once the display mode is known, give the window the matching
+// style before the render device sizes and positions it (DX8Wrapper::Resize_And_Position_Window).
+// Borderless: no frame and not topmost, so alt-tab and other windows behave normally.
+static void applyWindowStyleForDisplayMode()
+{
+	extern HWND ApplicationHWnd;
+	if (ApplicationHWnd == nullptr || !TheGlobalData->m_windowed)
+		return; // exclusive fullscreen keeps the window WinMain created
+
+	LONG style = WS_POPUP | WS_VISIBLE | WS_SYSMENU | WS_MINIMIZEBOX;
+	if (!TheGlobalData->m_borderless)
+		style |= WS_DLGFRAME | WS_CAPTION;
+
+	::SetWindowLong(ApplicationHWnd, GWL_STYLE, style);
+	::SetWindowPos(ApplicationHWnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+		SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
+}
+#endif
+
 static const char *getCurrentTimeString()
 {
 	time_t aclock;
@@ -848,6 +869,9 @@ void W3DDisplay::init()
 		WW3D::Set_Thumbnail_Enabled(false);
 		WW3D::Set_Screen_UV_Bias( TRUE );  ///< this makes text look good :)
 
+#if RTS_ZEROHOUR
+		applyWindowStyleForDisplayMode();
+#endif
 		setWindowed( TheGlobalData->m_windowed );
 
 		// create a 2D renderer helper

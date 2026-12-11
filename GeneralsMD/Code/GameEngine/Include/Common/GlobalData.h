@@ -125,6 +125,12 @@ public:
 	Bool m_headless;
 
 	Bool m_windowed;
+	// ZeroHour-Refit @feature Borderless window: a windowed D3D device in a window without
+	// a frame, covering the monitor when the resolution matches it. Implies m_windowed.
+	Bool m_borderless;
+	// ZeroHour-Refit: TRUE when -win, -fullscreen or -borderless was given, so Options.ini
+	// DisplayMode does not override the command line.
+	Bool m_displayModeFromCommandLine;
 	Int m_xResolution;
 	Int m_yResolution;
 	Int m_maxShellScreens;  ///< this many shells layouts can be loaded at once

@@ -69,6 +69,12 @@
 #define RTS_NATIVE_RESOLUTION_DEFAULT 1
 #endif
 
+// ZeroHour-Refit: Options.ini key DisplayMode = Borderless | Fullscreen | Windowed,
+// default Borderless. Set to 0 for the retail behaviour (fullscreen unless -win).
+#ifndef RTS_DISPLAY_MODE_OPTION
+#define RTS_DISPLAY_MODE_OPTION 1
+#endif
+
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
 GlobalData* TheWritableGlobalData = nullptr;				///< The global data singleton
 
@@ -644,6 +650,8 @@ GlobalData::GlobalData()
 	m_chipSetType = 0;
 	m_headless = FALSE;
 	m_windowed = 0;
+	m_borderless = FALSE;
+	m_displayModeFromCommandLine = FALSE;
 	m_xResolution = DEFAULT_DISPLAY_WIDTH;
 	m_yResolution = DEFAULT_DISPLAY_HEIGHT;
 	m_maxShellScreens = 0;
@@ -1268,6 +1276,33 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 		{
 			xres = (Int)desktopMode.dmPelsWidth;
 			yres = (Int)desktopMode.dmPelsHeight;
+		}
+	}
+#endif
+
+#if RTS_DISPLAY_MODE_OPTION
+	// ZeroHour-Refit @feature Display mode from Options.ini, unless the command line chose one.
+	if (!TheWritableGlobalData->m_displayModeFromCommandLine)
+	{
+		AsciiString displayMode;
+		OptionPreferences::const_iterator it = optionPref.find("DisplayMode");
+		if (it != optionPref.end())
+			displayMode = it->second;
+
+		if (displayMode.compareNoCase("Fullscreen") == 0)
+		{
+			TheWritableGlobalData->m_windowed = FALSE;
+			TheWritableGlobalData->m_borderless = FALSE;
+		}
+		else if (displayMode.compareNoCase("Windowed") == 0)
+		{
+			TheWritableGlobalData->m_windowed = TRUE;
+			TheWritableGlobalData->m_borderless = FALSE;
+		}
+		else // "Borderless", missing or unknown
+		{
+			TheWritableGlobalData->m_windowed = TRUE;
+			TheWritableGlobalData->m_borderless = TRUE;
 		}
 	}
 #endif

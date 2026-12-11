@@ -331,7 +331,8 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 			//-------------------------------------------------------------------------
 			case WM_NCHITTEST:
 				// Prevent the user from selecting the menu in fullscreen mode
-				if( !TheGlobalData->m_windowed )
+				// ZeroHour-Refit @feature Borderless behaves like fullscreen here.
+				if( !TheGlobalData->m_windowed || TheGlobalData->m_borderless )
 					return HTCLIENT;
 				break;
 
@@ -370,7 +371,8 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 					case SC_SIZE:
 					case SC_MAXIMIZE:
 					case SC_MONITORPOWER:
-						if( !TheGlobalData->m_windowed )
+						// ZeroHour-Refit @feature Borderless behaves like fullscreen here.
+						if( !TheGlobalData->m_windowed || TheGlobalData->m_borderless )
 							return 1;
 						break;
 				}
