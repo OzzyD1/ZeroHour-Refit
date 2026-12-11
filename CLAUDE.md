@@ -5,12 +5,13 @@ Fork of TheSuperHackers/GeneralsGameCode. Owner: Ozzy (GitHub OzzyD1). Goal: Zer
 ## Scope
 
 - Zero Hour only (`GeneralsMD/`, shared `Core/`). Don't touch `Generals/` unless a shared change requires it.
-- Out of scope: multiplayer compatibility, multithreading, gameplay or balance changes, bundling any EA asset.
+- Vision (see "Vision" in `docs/PLAN.md`): a new modern platform. Retail compatibility is given up; future multiplayer is fork-to-fork. Data formats (INI, W3D, BIG, maps, scripts) stay compatible so existing mods keep working.
+- Out of scope until the foundation in `docs/PLAN.md` is done: multiplayer, new modding features, multithreading. Never: gameplay or balance changes without Ozzy's approval, bundling any EA asset.
 - 32-bit stays until the DX9 port is done.
 
 ## Rules
 
-- Never break game logic. Engine and client changes only. Upstream replays in `GeneralsReplays/` must still play back identically (CI: `reusable-check-replays.yml`).
+- Never break game logic. Engine and client changes only. Upstream replays in `GeneralsReplays/` must still play back identically. This is also what keeps future multiplayer in sync. The CI replay check can't run on the fork (it needs upstream's data secrets), so a local check is still to be set up.
 - Keep changes small and isolated, ideally behind a config flag or `#define`, so weekly upstream merges stay clean.
 - Never remove upstream or EA copyright or GPL headers.
 - Don't edit the root `README.md` (upstream's). The fork's README is `.github/README.md`.
