@@ -144,6 +144,8 @@ Branch `feat/out-of-box`. Everything else a fresh EA app or Steam install needs 
    - DPI: `app.manifest` declares PerMonitorV2. Confirm the window is a true 2560x1600 at 150% Windows scaling.
 6. **Render rate separate from game speed, by default.** See below.
 
+Idea for after the foundation (not decided): a key to skip in-mission cinematics by running the logic flat out without drawing until the cinematic ends, the same mechanism as the time multiplier, so the result stays identical.
+
 Parked: stray loose files in the game folder (the wiki names no specific files; not guessing). Out of scope (decided 11 Dec 2026): skipping the intro movies by default.
 
 **Later: in-game menu entries** for `DisplayMode` and `MaxRenderFPS`. This needs a changed Options window layout, shipped as our own override file (see the data-file rule), so it waits until there is a second reason to touch the menu, such as Phase 4 or 5.
@@ -156,7 +158,7 @@ Parked: stray loose files in the game folder (the wiki names no specific files; 
 
 - New `Options.ini` key `MaxRenderFPS = auto | <number> | uncapped`, default `auto` = refresh rate of the monitor the game is on (`EnumDisplaySettings`), falling back to 60 if Windows can't report it. `30` gives today's behaviour.
 - "Game speed" is set in four places, all of which used the render cap: engine start (`GameEngine.cpp`, the 30 from `GameData.ini`), a new game or replay (`MSG_NEW_GAME`, `GameLogicDispatch.cpp`, carrying the skirmish slider value), `ScriptEngine::reset` and the map script action `SET_FPS_LIMIT`. They now call `FramePacer::setGameSpeedFps`, which sets the logic time scale and turns it on. The render cap is set once at engine start from `MaxRenderFPS`, and the Ctrl +/- hotkeys still change it.
-- Script fast-forward and the view time multiplier work by lifting the fps limit so logic runs flat out. With the logic time scale on, `FramePacer::getActualLogicTimeScaleFps` returns uncapped in those cases, so they keep working.
+- Two things speed time up by lifting the fps limit so logic runs flat out: the map script action `SET_VISUAL_SPEED_MULTIPLIER` (view time multiplier, used in scripted scenes) and fast mode in EA's developer script debugger (`DebugWindow.dll`, `-scriptDebug`). With the logic time scale on, `FramePacer::getActualLogicTimeScaleFps` returns uncapped in those cases, so they keep working. Neither is cutscene skipping.
 - The headless replay check is unaffected: `ReplaySimulation` calls the logic update directly.
 - Untouched: `GlobalData::m_framesPerSecondLimit` and `GameData.ini`. That value also limits logic speed in network games (`ConnectionManager.cpp`), and `GameData.ini` is in the INI CRC.
 - Behind `RTS_RENDER_RATE_DECOUPLED` (`FramePacer.h`, on for Zero Hour only, so the Generals build keeps today's behaviour).

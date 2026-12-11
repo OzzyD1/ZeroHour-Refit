@@ -75,7 +75,7 @@ MaxRenderFPS = auto          ; auto (default, your monitor's refresh rate), a nu
 
 - With no `Resolution` saved yet, the game starts at your desktop resolution.
 - `-borderless`, `-fullscreen` and `-win` on the command line override `DisplayMode`.
-- Game speed stays at 30 logic steps per second whatever `MaxRenderFPS` is. The camera, cursor, menus and effects get smoother; units still move in 30 steps per second until smooth movement (render interpolation) is added. `MaxRenderFPS = 30` gives the original behaviour.
+- `MaxRenderFPS` only changes how many pictures are drawn, never the game speed: that stays at 30 logic steps per second by default, or whatever the skirmish speed slider is set to. The camera, cursor, menus and effects get smoother; units still move in 30 steps per second until smooth movement (render interpolation) is added. `MaxRenderFPS = 30` gives the original behaviour.
 - Exclusive fullscreen runs at your monitor's refresh rate instead of the driver default.
 
 ## Building
