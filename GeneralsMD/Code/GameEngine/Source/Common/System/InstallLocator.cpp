@@ -43,8 +43,12 @@
 #include <string>
 #include <vector>
 
+// The VC6 Windows headers predate these two.
 #ifndef BIF_NEWDIALOGSTYLE
 #define BIF_NEWDIALOGSTYLE 0x0040
+#endif
+#ifndef INVALID_FILE_ATTRIBUTES
+#define INVALID_FILE_ATTRIBUTES ((DWORD)-1)
 #endif
 
 // Plain read-only registry lookup, defined in registry.cpp.
@@ -131,10 +135,11 @@ AsciiString getEnvironmentVariable(const char *name)
 
 AsciiString getUserIniPath()
 {
-	char buffer[_MAX_PATH];
-	if (FAILED(::SHGetFolderPathA(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, buffer)))
+	// %LOCALAPPDATA% is set on every Windows version the game supports. It is read
+	// from the environment because SHGetFolderPath is missing from the VC6 headers.
+	AsciiString path = getEnvironmentVariable("LOCALAPPDATA");
+	if (path.isEmpty())
 		return AsciiString::TheEmptyString;
-	AsciiString path = buffer;
 	addTrailingSeparator(path);
 	path.concat(UserIniFolder);
 	path.concat('\\');
@@ -364,9 +369,9 @@ Bool findInSteam(AsciiString &result)
 	if (getStringFromRegistry(HKEY_LOCAL_MACHINE, "SOFTWARE\\Valve\\Steam", "InstallPath", value))
 		steamRoots.push_back(value);
 	const char *const programFilesVars[] = { "ProgramFiles(x86)", "ProgramFiles", "ProgramW6432" };
-	for (size_t i = 0; i < ARRAY_SIZE(programFilesVars); ++i)
+	for (size_t v = 0; v < ARRAY_SIZE(programFilesVars); ++v)
 	{
-		value = getEnvironmentVariable(programFilesVars[i]);
+		value = getEnvironmentVariable(programFilesVars[v]);
 		if (value.isNotEmpty())
 		{
 			value.concat("\\Steam");
@@ -375,9 +380,9 @@ Bool findInSteam(AsciiString &result)
 	}
 
 	std::vector<AsciiString> libraries;
-	for (size_t i = 0; i < steamRoots.size(); ++i)
+	for (size_t r = 0; r < steamRoots.size(); ++r)
 	{
-		AsciiString root = toBackslashes(steamRoots[i]);
+		AsciiString root = toBackslashes(steamRoots[r]);
 		addTrailingSeparator(root);
 		libraries.push_back(root);
 
@@ -395,9 +400,9 @@ Bool findInSteam(AsciiString &result)
 		}
 	}
 
-	for (size_t i = 0; i < libraries.size(); ++i)
+	for (size_t l = 0; l < libraries.size(); ++l)
 	{
-		AsciiString common = libraries[i];
+		AsciiString common = libraries[l];
 		common.concat("steamapps\\common\\");
 		if (searchSubfolders(common, 2, TRUE, "Steam library", result))
 			return TRUE;
@@ -491,8 +496,9 @@ Bool askForFolder(AsciiString &result)
 		return FALSE;
 	}
 
-	// The new-style folder dialog needs COM on this thread.
-	const HRESULT comResult = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+	// The new-style folder dialog needs COM on this thread. CoInitialize sets up the
+	// single-threaded apartment the dialog wants (CoInitializeEx is missing from the VC6 headers).
+	const HRESULT comResult = ::CoInitialize(nullptr);
 
 	Bool found = FALSE;
 	for (;;)
